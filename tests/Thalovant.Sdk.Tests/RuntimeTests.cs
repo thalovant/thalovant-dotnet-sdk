@@ -49,9 +49,9 @@ namespace Thalovant.Sdk.Tests
                 foreach (var listener in listeners) listener(payload);
             }
             /// <summary>A bus event with exactly this data, as a shared vector spells it.</summary>
-            public void DeliverData(string name, JsonObject data, string? request)
+            public void DeliverData(string name, JsonObject data, string? request, JsonObject? context = null)
             {
-                var payload = new JsonObject { ["type"] = name, ["data"] = data.DeepClone(), ["context"] = ThalovantContext.WithCorrelation(null, requestId: request) };
+                var payload = new JsonObject { ["type"] = name, ["data"] = data.DeepClone(), ["context"] = ThalovantContext.WithCorrelation(context, requestId: request) };
                 Action<JsonObject>[] listeners; lock (_lock) listeners = _bus.Values.ToArray();
                 foreach (var listener in listeners) listener(payload);
             }

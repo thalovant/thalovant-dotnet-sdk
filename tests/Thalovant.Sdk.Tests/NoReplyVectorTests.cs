@@ -111,6 +111,37 @@ namespace Thalovant.Sdk.Tests
             Assert.IsType<ThalovantTimeoutException>(error);
         }
 
+        /// <summary>
+        /// The session keeps its client on a silent turn, so what that turn says about
+        /// the conversation has to be recorded, or the next ask sends what it replaced.
+        /// </summary>
+        [Theory][InlineData(null)][InlineData("new.skill")]
+        public async Task ASilentTurnsConversationStateTravelsWithTheNextAsk(string? left)
+        {
+            var fake = new RuntimeTests.Fake();
+            var turn = 0;
+            fake.BusAnswer = context =>
+            {
+                var request = (string?)context["request_id"];
+                var skill = ++turn == 1 ? "old.skill" : left;
+                var session = new JsonObject { ["session_id"] = "conversation" };
+                if (skill != null) session["active_skills"] = new JsonArray(skill);
+                if (turn == 1) fake.DeliverData("speak", new JsonObject { ["utterance"] = "which one?" }, request);
+                fake.DeliverData(ThalovantEvents.UtteranceHandled, new JsonObject(), request, new JsonObject { ["session"] = session });
+            };
+            await using var session = new HubSession(_ => Task.FromResult(RuntimeTests.Client(fake)), warm: false);
+            Task<ThalovantReply> Ask(string text) => session.AskAsync(text, TimeSpan.FromSeconds(2), sessionId: "conversation",
+                replySettle: TimeSpan.FromMilliseconds(50));
+            string? Sent(int index) => fake.Emitted[index].Context["session"]!["active_skills"]?.ToJsonString();
+
+            await Ask("play something");
+            await Assert.ThrowsAsync<ThalovantNoReplyException>(() => Ask("stop"));
+            await Assert.ThrowsAsync<ThalovantNoReplyException>(() => Ask("and now"));
+
+            Assert.Equal("[\"old.skill\"]", Sent(1));
+            Assert.Equal(left == null ? null : "[\"new.skill\"]", Sent(2));
+        }
+
         [Theory][InlineData(false)][InlineData(true)]
         public async Task AHubSessionKeepsItsLinkOnNoReplyAndDropsItOnATimeout(bool finished)
         {

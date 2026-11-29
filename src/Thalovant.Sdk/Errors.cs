@@ -1109,9 +1109,9 @@ namespace Thalovant
     /// this way.
     /// <para>
     /// It stays a <see cref="ThalovantTimeoutException"/>, so code written before
-    /// it keeps working, and <see cref="HubSession"/> keeps its link on it. A
-    /// deadline that passes without the hub saying it finished is a plain
-    /// <see cref="ThalovantTimeoutException"/>.
+    /// it keeps working, and <see cref="HubSession"/> keeps its link on it. A hub
+    /// that never says it finished is never this: with no speech and no failure
+    /// event, the deadline is a plain <see cref="ThalovantTimeoutException"/>.
     /// </para>
     /// </summary>
     public sealed class ThalovantNoReplyException : ThalovantTimeoutException

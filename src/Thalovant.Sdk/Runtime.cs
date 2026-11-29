@@ -171,8 +171,9 @@ namespace Thalovant
 
         /// <summary>
         /// Direct query/cascade exchange, strictly scoped by query id. Never automatically replayed.
-        /// Throws <see cref="ThalovantNoReplyException"/> when the hub completed the query and spoke
-        /// nothing, and a plain <see cref="ThalovantTimeoutException"/> when it never completed it.
+        /// Throws <see cref="ThalovantNoReplyException"/> when the hub completed the query with no speech
+        /// and no failure. A query the hub neither completes nor ends with a policy denial or a query
+        /// timeout throws a plain <see cref="ThalovantTimeoutException"/> at the deadline.
         /// </summary>
         public async Task<ThalovantReply> QueryAsync(string text, TimeSpan? timeout = null, string lang = "en-us", JsonObject? context = null,
             string? sessionId = null, string? requestId = null, string? queryId = null, CancellationToken cancellationToken = default)

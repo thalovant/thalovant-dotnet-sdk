@@ -76,9 +76,11 @@ clear, so never log or print that form.
 
 A "stop", or a command that only acts, is handled with nothing said.
 `AskAsync` and `QueryAsync` throw `ThalovantNoReplyException` for it. It is a
-`ThalovantTimeoutException`, so catch it first. A deadline that passes without
-the hub saying it finished is a plain `ThalovantTimeoutException`. `HubSession`
-keeps its connection on a `ThalovantNoReplyException`.
+`ThalovantTimeoutException`, so catch it first. When the hub never says it
+finished, and there is no speech and no failure event, the deadline throws a
+plain `ThalovantTimeoutException`. `HubSession` keeps its connection on a
+`ThalovantNoReplyException`, and what the silent turn says about the
+conversation is carried into the next ask.
 
 ```csharp
 try

@@ -613,8 +613,9 @@ namespace Thalovant
         /// Sends an utterance and aggregates the correlated <c>speak</c> replies into a
         /// single <see cref="ThalovantReply"/>, using the request id for correlation.
         /// Throws <see cref="ThalovantNoReplyException"/> when the hub handled the
-        /// utterance and spoke nothing, and a plain
-        /// <see cref="ThalovantTimeoutException"/> when it never said it had.
+        /// utterance with no speech and no failure. When it never said it had, and
+        /// there is no speech and no failure event either, the deadline throws a plain
+        /// <see cref="ThalovantTimeoutException"/>.
         /// </summary>
         public async Task<ThalovantReply> AskAsync(
             string text,
@@ -716,6 +717,9 @@ namespace Thalovant
                     // A hub that never said so is a plain timeout.
                     if (!final.Handled)
                         throw new ThalovantTimeoutException("Hub did not finish handling the utterance within the request budget.");
+                    // A silent turn still says what the conversation now is,
+                    // and a HubSession keeps this client for the next ask.
+                    RememberHandledTurn(final.Events, effectiveSessionId);
                     throw new ThalovantNoReplyException(
                         $"Hub handled the utterance but did not emit a speak reply within {(int)effectiveEmptyReplyWait.TotalMilliseconds}ms.");
                 }
@@ -725,28 +729,7 @@ namespace Thalovant
                     // a fault need three different sentences.
                     throw Refusal.ErrorFor(failure);
                 }
-                // The end of the turn is the one place a hub states what the
-                // conversation now is, and it keeps none of it for a named session.
-                foreach (var collected in final.Events)
-                {
-                    if (collected.Name == ThalovantEvents.UtteranceHandled)
-                    {
-                        var carried = collected.Context?["session"] as JsonObject;
-                        // Both ids in one call: the id the request used, which
-                        // a satellite reuses, and the one the hub answered with,
-                        // which is what a reply's SessionId hands an ordinary
-                        // caller. Filed separately they aged and were evicted
-                        // separately, so with the cache full the second could
-                        // evict the first and the next AskAsync carried nothing.
-                        var answeredWith = collected.SessionId;
-                        var keys = new List<string> { effectiveSessionId };
-                        if (!string.IsNullOrEmpty(answeredWith) && answeredWith != effectiveSessionId)
-                        {
-                            keys.Add(answeredWith!);
-                        }
-                        RememberConversation(keys, carried);
-                    }
-                }
+                RememberHandledTurn(final.Events, effectiveSessionId);
                 var replyText = string.Join(" ", final.Fragments);
                 return new ThalovantReply(
                     replyText,
@@ -763,6 +746,34 @@ namespace Thalovant
             {
                 deadline.Cancel();
                 _bus.RemoveBusHandler(handlerId);
+            }
+        }
+
+        /// <summary>
+        /// The end of the turn is the one place a hub states what the
+        /// conversation now is, and it keeps none of it for a named session.
+        /// </summary>
+        private void RememberHandledTurn(IReadOnlyList<ThalovantEvent> events, string sessionId)
+        {
+            foreach (var collected in events)
+            {
+                if (collected.Name == ThalovantEvents.UtteranceHandled)
+                {
+                    var carried = collected.Context?["session"] as JsonObject;
+                    // Both ids in one call: the id the request used, which
+                    // a satellite reuses, and the one the hub answered with,
+                    // which is what a reply's SessionId hands an ordinary
+                    // caller. Filed separately they aged and were evicted
+                    // separately, so with the cache full the second could
+                    // evict the first and the next AskAsync carried nothing.
+                    var answeredWith = collected.SessionId;
+                    var keys = new List<string> { sessionId };
+                    if (!string.IsNullOrEmpty(answeredWith) && answeredWith != sessionId)
+                    {
+                        keys.Add(answeredWith!);
+                    }
+                    RememberConversation(keys, carried);
+                }
             }
         }
 

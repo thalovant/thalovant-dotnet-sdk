@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.2
+
+An ask the hub finishes without speaking now has its own error. A "stop", or a command that only acts, ends this way, and it was reported as an ordinary timeout. Ports thalovant-python-sdk#119 (Python 0.14.1).
+
+- **`ThalovantNoReplyException`**, a `ThalovantTimeoutException` (so also an `IThalovantTimeout`): `AskAsync` throws it when the hub sent `ovos.utterance.handled`, and `QueryAsync` when it sent `hive.query.complete`, with no speech and no failure. Existing `catch (ThalovantTimeoutException)` blocks still catch it.
+- A hub that never says it finished is never "no reply": with no speech and no failure event, the deadline is still a plain `ThalovantTimeoutException`. What speech or a failure without the end marker gives is unchanged.
+- A silent turn's conversation state is recorded before `AskAsync` throws, so the next ask on the session does not send what the turn replaced or ended.
+- **`HubSession` keeps its connection** on it, as it does on a refusal. It used to close the link, so every "stop" cost a reconnect.
+- `ThalovantTimeoutException` is no longer `sealed`. Code that compares the exact type (`error.GetType() == typeof(ThalovantTimeoutException)`, or xUnit's `Assert.ThrowsAsync<ThalovantTimeoutException>`) does not match the new subtype.
+- Evidence: `tests/Thalovant.Sdk.Tests/NoReplyVectorTests.cs` against the shared `no-reply-vectors.json`.
+
 ## 0.11.1
 
 - Automated patch release of the unreleased changes on `main` since v0.11.0.

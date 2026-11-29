@@ -1089,10 +1089,34 @@ namespace Thalovant
         }
     }
 
-    /// <summary>The hub did not respond within the allotted time.</summary>
-    public sealed class ThalovantTimeoutException : ThalovantException, IThalovantTimeout
+    /// <summary>
+    /// The hub did not respond within the allotted time.
+    /// <see cref="ThalovantNoReplyException"/> derives from it, for an ask the
+    /// hub finished without speaking.
+    /// </summary>
+    public class ThalovantTimeoutException : ThalovantException, IThalovantTimeout
     {
         public ThalovantTimeoutException(string message) : base(message)
+        {
+        }
+    }
+
+    /// <summary>
+    /// The hub finished an ask and spoke nothing: it said the request was handled
+    /// (<c>ovos.utterance.handled</c> for <see cref="ThalovantClient.AskAsync"/>,
+    /// <c>hive.query.complete</c> for <see cref="ThalovantClient.QueryAsync"/>)
+    /// with no speech and no failure. A "stop", or a command that only acts, ends
+    /// this way.
+    /// <para>
+    /// It stays a <see cref="ThalovantTimeoutException"/>, so code written before
+    /// it keeps working, and <see cref="HubSession"/> keeps its link on it. A hub
+    /// that never says it finished is never this: with no speech and no failure
+    /// event, the deadline is a plain <see cref="ThalovantTimeoutException"/>.
+    /// </para>
+    /// </summary>
+    public sealed class ThalovantNoReplyException : ThalovantTimeoutException
+    {
+        public ThalovantNoReplyException(string message) : base(message)
         {
         }
     }

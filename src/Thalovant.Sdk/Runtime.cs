@@ -169,7 +169,12 @@ namespace Thalovant
             return EmitAsync(ThalovantEvents.RecognizerLoopUtterance, data, correlated, cancellationToken);
         }
 
-        /// <summary>Direct query/cascade exchange, strictly scoped by query id. Never automatically replayed.</summary>
+        /// <summary>
+        /// Direct query/cascade exchange, strictly scoped by query id. Never automatically replayed.
+        /// Throws <see cref="ThalovantNoReplyException"/> when the hub completed the query with no speech
+        /// and no failure. A query the hub neither completes nor ends with a policy denial or a query
+        /// timeout throws a plain <see cref="ThalovantTimeoutException"/> at the deadline.
+        /// </summary>
         public async Task<ThalovantReply> QueryAsync(string text, TimeSpan? timeout = null, string lang = "en-us", JsonObject? context = null,
             string? sessionId = null, string? requestId = null, string? queryId = null, CancellationToken cancellationToken = default)
         {
@@ -188,6 +193,8 @@ namespace Thalovant
             var events = new List<ThalovantEvent>(); var fragments = new List<string>();
             ThalovantEvent? failure = null;
             Exception? sendError = null;
+            // Whether the hub itself said the query is over.
+            var completed = false;
             string? responseSessionId = null;
             var token = queryBus.AddQueryHandler(message => {
                 if (message.MsgType != "query" && message.MsgType != "cascade") return;
@@ -198,7 +205,7 @@ namespace Thalovant
                     if (!mediaBudget.Accept(item)) return;
                     events.Add(item);
                     if (responseSessionId == null && !string.IsNullOrWhiteSpace(item.SessionId)) responseSessionId = item.SessionId;
-                    if (item.Name == "hive.query.complete") gate.TrySetResult(true);
+                    if (item.Name == "hive.query.complete") { completed = true; gate.TrySetResult(true); }
                     else if (item.Name == ThalovantEvents.Speak || item.Name == ThalovantEvents.OvosUtteranceSpeak) {
                         var fragment = Regex.Replace(item.Text.Trim(), @"\s+", " ");
                         if (fragment.Length > 0 && (fragments.Count == 0 || fragments[fragments.Count - 1] != fragment)) fragments.Add(fragment);
@@ -234,7 +241,8 @@ namespace Thalovant
                     if (sendError != null) throw sendError;
                     if (fragments.Count == 0) {
                         if (failure != null) throw new ThalovantRuntimeException($"Hub reported {failure.Name}.");
-                        throw new ThalovantTimeoutException("Hub completed the query without a speak reply.");
+                        if (!completed) throw new ThalovantTimeoutException("Hub did not complete the query in time.");
+                        throw new ThalovantNoReplyException("Hub completed the query without a speak reply.");
                     }
                     var joined = string.Join(" ", fragments);
                     var terminalFailure = failure?.Name == ThalovantEvents.PolicyDenied || failure?.Name == ThalovantEvents.QueryTimeout ? failure : null;

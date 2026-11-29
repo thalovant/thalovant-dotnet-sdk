@@ -495,7 +495,9 @@ namespace Thalovant
             try
             {
                 if (_client != null && !Alive(_client)) await DropAsync().ConfigureAwait(false); var client = await EnsureAsync(cancellationToken).ConfigureAwait(false);
-                try { return await call(client).ConfigureAwait(false); } catch (ThalovantRuntimeException) { throw; } catch { await DropAsync().ConfigureAwait(false); throw; }
+                // A refusal, or a request handled with nothing to say: either one is
+                // the hub answering, which proves a live, authenticated session.
+                try { return await call(client).ConfigureAwait(false); } catch (ThalovantRuntimeException) { throw; } catch (ThalovantNoReplyException) { throw; } catch { await DropAsync().ConfigureAwait(false); throw; }
             }
             finally { _busy.Release(); }
         }

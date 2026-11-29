@@ -2,6 +2,10 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2026-11-29: open, a query's failures are not typed as an ask's are
+
+`ThalovantClient.QueryAsync` in `src/Thalovant.Sdk/Runtime.cs` throws a bare `ThalovantRuntimeException` ("Hub reported ...") for a refusal or an unmatched intent with no speech, where `AskAsync` (through `Refusal.ErrorFor`) and the Python reference's query throw the typed `ThalovantPolicyDeniedException` or `ThalovantUnansweredException`. A query whose deadline passes after an intent failure, with no `hive.query.complete`, is also a plain timeout here and the intent failure's error in Python. Neither is a no-reply case; found while porting `ThalovantNoReplyException` (0.11.2) and left unchanged.
+
 ## 2026-11-15: fixed in 0.11.1, public-property serializers wrote secrets
 
 `JsonSerializer.Serialize(result)` wrote `Identity.AccessKey` and `Password`, the raw `Hub` and `Client` records, `ThalovantControlPlane.AccessToken`, `DeviceAuthorization.DeviceCode` and `DeviceLoginResult.AccessToken` (`BootstrapIdentityResult` in `ControlPlane.cs`, `ThalovantIdentity` in `Identity.cs`). Fixed by `[JsonIgnore, IgnoreDataMember]`; `SerializationRedactionTests` pins it. Open: `result.Client.ToString()` and `result.Hub.ToString()` are raw `JsonObject`s that print what the API sent; log `result.ToJsonObject()` instead.

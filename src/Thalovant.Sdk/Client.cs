@@ -612,6 +612,9 @@ namespace Thalovant
         /// <summary>
         /// Sends an utterance and aggregates the correlated <c>speak</c> replies into a
         /// single <see cref="ThalovantReply"/>, using the request id for correlation.
+        /// Throws <see cref="ThalovantNoReplyException"/> when the hub handled the
+        /// utterance and spoke nothing, and a plain
+        /// <see cref="ThalovantTimeoutException"/> when it never said it had.
         /// </summary>
         public async Task<ThalovantReply> AskAsync(
             string text,
@@ -709,7 +712,11 @@ namespace Thalovant
                 var effectiveFailure = final.FailureEvent ?? (final.Fragments.Count == 0 ? final.SoftFailureEvent : null);
                 if (effectiveFailure is null && final.Fragments.Count == 0)
                 {
-                    throw new ThalovantTimeoutException(
+                    // "Nothing to say" is only the hub's own ovos.utterance.handled.
+                    // A hub that never said so is a plain timeout.
+                    if (!final.Handled)
+                        throw new ThalovantTimeoutException("Hub did not finish handling the utterance within the request budget.");
+                    throw new ThalovantNoReplyException(
                         $"Hub handled the utterance but did not emit a speak reply within {(int)effectiveEmptyReplyWait.TotalMilliseconds}ms.");
                 }
                 if (effectiveFailure is ThalovantEvent failure && final.Fragments.Count == 0)

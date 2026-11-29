@@ -72,6 +72,30 @@ clear, so never log or print that form.
 
 ## Not in the docs yet
 
+### An ask the hub finishes without speaking
+
+A "stop", or a command that only acts, is handled with nothing said.
+`AskAsync` and `QueryAsync` throw `ThalovantNoReplyException` for it. It is a
+`ThalovantTimeoutException`, so catch it first. A deadline that passes without
+the hub saying it finished is a plain `ThalovantTimeoutException`. `HubSession`
+keeps its connection on a `ThalovantNoReplyException`.
+
+```csharp
+try
+{
+    var reply = await client.AskAsync("stop");
+    Console.WriteLine(reply.Text);
+}
+catch (ThalovantNoReplyException)
+{
+    // The hub handled it and had nothing to say.
+}
+catch (ThalovantTimeoutException)
+{
+    // The hub did not answer in time.
+}
+```
+
 ### Sign in through the browser
 
 On a machine with a browser, sign a person in through it. The SDK listens on

@@ -48,9 +48,18 @@ namespace Thalovant.Sdk.Tests
                 Action<JsonObject>[] listeners; lock (_lock) listeners = _bus.Values.ToArray();
                 foreach (var listener in listeners) listener(payload);
             }
-            public void Reply(string id, string name, string text = "", bool cascade = false, string? session = null)
+            /// <summary>A bus event with exactly this data, as a shared vector spells it.</summary>
+            public void DeliverData(string name, JsonObject data, string? request)
             {
-                var bus = HiveWire.BusMessage(name, new JsonObject { ["utterance"] = text }, ThalovantContext.WithCorrelation(null, sessionId: session));
+                var payload = new JsonObject { ["type"] = name, ["data"] = data.DeepClone(), ["context"] = ThalovantContext.WithCorrelation(null, requestId: request) };
+                Action<JsonObject>[] listeners; lock (_lock) listeners = _bus.Values.ToArray();
+                foreach (var listener in listeners) listener(payload);
+            }
+            public void Reply(string id, string name, string text = "", bool cascade = false, string? session = null) =>
+                ReplyData(id, name, new JsonObject { ["utterance"] = text }, cascade, session);
+            public void ReplyData(string id, string name, JsonObject data, bool cascade = false, string? session = null)
+            {
+                var bus = HiveWire.BusMessage(name, data.DeepClone().AsObject(), ThalovantContext.WithCorrelation(null, sessionId: session));
                 var frame = new HiveMessage(cascade ? "cascade" : "query", bus.ToJsonObject(), new JsonObject { ["query_id"] = id });
                 Action<HiveMessage>[] listeners; lock (_lock) listeners = _frames.Values.ToArray();
                 foreach (var listener in listeners) listener(frame);
@@ -140,6 +149,8 @@ namespace Thalovant.Sdk.Tests
             using var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(1));
             var request = sdk.AskAsync("test", phase == "no_speech" ? TimeSpan.FromSeconds(60) : TimeSpan.FromMilliseconds(250), emptyReplyWait: phase == "no_speech" ? TimeSpan.Zero : TimeSpan.FromSeconds(60), replySettle: (phase == "settle" || phase == "no_speech") ? TimeSpan.FromSeconds(60) : TimeSpan.Zero, cancellationToken: watchdog.Token);
             if (phase == "settle") Assert.Equal("answer", (await request.WaitAsync(TimeSpan.FromSeconds(2))).Text);
+            // The hub said it was done, whichever window or deadline ended the wait.
+            else if (phase == "empty" || phase == "no_speech") await Assert.ThrowsAsync<ThalovantNoReplyException>(() => request.WaitAsync(TimeSpan.FromSeconds(2)));
             else await Assert.ThrowsAsync<ThalovantTimeoutException>(() => request.WaitAsync(TimeSpan.FromSeconds(2)));
             Assert.Equal(0, fake.BusCount);
         }

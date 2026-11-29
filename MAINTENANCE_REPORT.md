@@ -1,5 +1,13 @@
 # Maintenance Report
 
+## 2026-11-29: an ask the hub finishes without speaking (0.11.2)
+
+Ports thalovant-python-sdk#119. Changed: `Errors.cs` (`ThalovantNoReplyException`; `ThalovantTimeoutException` unsealed), `Client.cs` (`AskAsync`), `Runtime.cs` (`QueryAsync`), `Session.cs` (`HubSession` keeps its link), the csproj version, `NoReplyVectorTests.cs`, `RuntimeTests.cs`, the vendored `no-reply-vectors.json` and `contracts/sdk-parity.json`.
+
+Verification: in a container with the .NET 9 SDK and the .NET 8 runtime, `dotnet build`, `dotnet test` (965 passed on net8.0 and on net9.0) and `dotnet pack` of 0.11.2; the interop script against the pinned Node SDK passed; the parity check passed against the Python main and branch references. With the behaviour removed the new tests fail. Not run on Windows (CI does) and not against a live hub.
+
+Transparency Report: AI model Claude Sonnet 5.5; actions: ported the behaviour, wrote tests and docs; oversight: PR review pending.
+
 ## 2026-11-15: serializers no longer write secrets (0.11.1)
 
 Installed `Thalovant.Sdk` 0.11.0 from NuGet and ran the connector flow against a local mock. `ToString()` and `ToJsonObject()` were safe, but `System.Text.Json.JsonSerializer.Serialize` of `BootstrapIdentityResult`, `ThalovantIdentity`, `ThalovantControlPlane`, `DeviceAuthorization` and `DeviceLoginResult` wrote their secrets (`ControlPlane.cs`, `Identity.cs`, `DeviceLogin.cs`, `NativeSignIn.cs`). Fix: `[JsonIgnore, IgnoreDataMember]` on the secret properties; values are still readable and `ToJsonObject(includeSecrets: true)` still persists. `contracts/sdk-parity.json` has the new hashes for the four changed files (no error-path change); the parity check passes. The csproj `<Version>` is bumped by the Auto Release workflow.

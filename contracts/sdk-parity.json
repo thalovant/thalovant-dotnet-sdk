@@ -3,7 +3,7 @@
     "api-errors": {
       "implementation": {
         "src/Thalovant.Sdk/ControlPlane.cs": "def2b3d10967bf514041dab90e95ebbdb40f64c1d2d3e380f5488288b7916531",
-        "src/Thalovant.Sdk/Errors.cs": "661c8f112b7d1b8203bcdd740ce3b4afdf41d827126927ecc9a49a478904a3af"
+        "src/Thalovant.Sdk/Errors.cs": "6ea7d5ee4b7ea7cc73433ac91ffa8bfa8ed0cd2706bf020affe823514dd40398"
       },
       "reason": "ThalovantApiException.Detail and Problem, and ErrorCode under the shared rule, filled by ThalovantControlPlane.ApiError: the one place a non-2xx response becomes an exception, which reads the body as UTF-8, parses it once and keeps the message as it was. Run against the shared api-error vectors on net8.0 and net9.0, each response served with its exact status, Content-Type and bytes through an injected HttpMessageHandler and read back through GetHubAsync.",
       "status": "required",
@@ -18,7 +18,7 @@
     },
     "binary": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "acccf26f1c665042065fd0dd859f45e3114db5639bc256dda92209e5c6a8b829",
+        "src/Thalovant.Sdk/Client.cs": "f80378db58539071961a664b0eb0963b3bdd5a709b4e821fe8666bf0014e45b4",
         "src/Thalovant.Sdk/HiveBinary.cs": "3bb5b15b0300fc12c32196d7afdc53ab88c8f445ca1203fbbff53d3c16e72467",
         "src/Thalovant.Sdk/Transport.cs": "d56c7265ae249ac4d2e22fd94111b77492064bc300693f089fa4ec9657d6f277",
         "src/Thalovant.Sdk/Wire.cs": "be690ab4aa60c7d546f15e98199739bc4f672225d35c0f185751352513d86061"
@@ -40,7 +40,7 @@
         "src/Thalovant.Sdk/BrowserLoopback.cs": "11a7d6acdb5e615368803a45be8c0bb66e79f7810c847217f6d554ae986b9467",
         "src/Thalovant.Sdk/ControlPlane.cs": "def2b3d10967bf514041dab90e95ebbdb40f64c1d2d3e380f5488288b7916531",
         "src/Thalovant.Sdk/DeviceLogin.cs": "d70b979a70e51bc894f19e3387e9f356d5475466ad7a79cdd5cb1b05fa489425",
-        "src/Thalovant.Sdk/Errors.cs": "661c8f112b7d1b8203bcdd740ce3b4afdf41d827126927ecc9a49a478904a3af",
+        "src/Thalovant.Sdk/Errors.cs": "6ea7d5ee4b7ea7cc73433ac91ffa8bfa8ed0cd2706bf020affe823514dd40398",
         "src/Thalovant.Sdk/NativeSignIn.cs": "e8a32bb61cc35e9ac9306743ae5c99633a8b28a43e2a3929a9c3ae7a689e0679"
       },
       "reason": "BrowserLoginAsync and InteractiveLoginAsync (BrowserLogin.cs, a partial of ThalovantControlPlane) with BrowserLoginOptions, InteractiveLoginOptions and LoginMethod; BrowserSignIn holds the URL builder (RFC 3986 percent-encoding, contract order, scope left out when empty, device_name cut to 120 code points), LoopbackRedirectUri (1024-65535), NewState, CanOpenBrowser and DefaultDeviceName (thalovant-dotnet-sdk on <hostname>), reusing NativeSignIn.NewVerifier and ChallengeFor; NativeSignInConfig.FromPayload refuses an unusable GET /v1/auth/native/config with FormatException, thrown as a ThalovantApiException with no status, and a 404 keeps its api-errors fields. LoopbackListener (BrowserLoopback.cs) is a TcpListener on 127.0.0.1 port 0 (ExclusiveAddressUse on Windows) with a small reader: Classify decides each request without a socket (404, 400 for a missing, repeated or wrong state compared with CryptographicOperations.FixedTimeEquals over UTF-8, error before code), the port stops listening on the first accepted callback, the tab is answered after the sign-in ends with the page headers, idle connections are closed without waiting, and the wait is measured with Stopwatch. The exchange posts exactly code, code_verifier, client_id and redirect_uri and keeps the token through AcceptDeviceToken and KeepToken in ControlPlane.cs, as device login does, returning DeviceLoginResult (DeviceLogin.cs); denied is ThalovantDeviceAccessDeniedException and a timeout ThalovantDeviceCodeExpiredException with no status (Errors.cs), and WithoutSecrets redacts the code, verifier and state from the message, body and problem. RequireSecureTokenExchange (NativeSignIn.cs) refuses a cleartext API first. The chooser falls back to LoginWithBrowserAsync, unchanged, with the device name as client_name. ControlPlane.cs, DeviceLogin.cs, Errors.cs and NativeSignIn.cs are unchanged by this capability. Run against all 98 shared browser-login vectors on net8.0 and net9.0: the pure sections against the functions that decide them, the callbacks through a real listener too, and sign_ins and chooser for real against a loopback API that checks every request over the SDK's own HttpClient, with a raw HTTP client playing the browser; BrowserLoginTests covers the prints, the opener thread, cancellation, idle, oversized and flooding connections (the listener holds at most 32, closing the oldest silent one), the 422 echo, token values and escaped JSON of any shape in a failed exchange, an error that carries the state, and an answer that cannot be read leaving no token. Final reference (39e31d8): BuildRequest refuses any request off the API's origin (RequireApiOrigin, ControlPlane.cs); token_endpoint refuses a colon or a broken percent-escape and authorization_endpoint port 0 and any host that is not a bracketed IPv6, a dotted-quad IPv4 or ASCII DNS labels; Classify keeps only RFC 6749 error codes; only a null device name gets the default; the accepted tab waits until the sign-in ends; HEAD answers carry no body; every answer is drained (2 s, 1 MiB) after the write side is shut; a failed exchange is redacted before its message is built, in one pass, longest first, never inside a [redacted], and rethrown as a new error with no inner exception; the exchange body is single-use, so a pipeline that resends it fails instead of presenting the code twice. All 119 vectors are run and recorded. This SDK is async only, so that form is the one recorded.",
@@ -67,7 +67,7 @@
     "connection-admission": {
       "implementation": {
         "src/Thalovant.Sdk/ControlPlane.cs": "def2b3d10967bf514041dab90e95ebbdb40f64c1d2d3e380f5488288b7916531",
-        "src/Thalovant.Sdk/Errors.cs": "661c8f112b7d1b8203bcdd740ce3b4afdf41d827126927ecc9a49a478904a3af",
+        "src/Thalovant.Sdk/Errors.cs": "6ea7d5ee4b7ea7cc73433ac91ffa8bfa8ed0cd2706bf020affe823514dd40398",
         "src/Thalovant.Sdk/Operations.cs": "44a568b2e2c32d75057e9f960129f10241e0103642aeb4726151dd0dd0d7d298"
       },
       "reason": "WaitForAdmissionAsync follows BootstrapIdentityResult.Operation with GET /v1/operations/{id}: ready is admitted; failed and timed_out throw ThalovantAdmissionFailedException with the operation's ErrorCode; a 404 or no operation at all return at once. A 5xx is ridden out, and so is a 429 for ThalovantApiException.RetryAfter -- the body's retry_after_seconds (top level or inside detail), else Retry-After, else RateLimit-Reset -- which is a timeout at once when longer than the time left. A 401 or 403 is thrown as the API's own authentication error, an unreachable API as ThalovantApiUnreachableException, and any other refusal of the wait keeps status, code and detail on ThalovantAdmissionFailedException.ApiError. Every read is bounded by the deadline and every wait is re-waited on a Stopwatch; a links.self on another origin (scheme, host and port) is never fetched. The timeout is ThalovantAdmissionTimeoutException, a ThalovantConnectionException that implements IThalovantTimeout, whose message ends 'it may still admit it later'. Run against the shared admission vectors through a loopback API over the SDK's own HttpClient, with scripted headers, {api_host}/{api_port} links and a closed port for the unreachable case.",
@@ -85,7 +85,7 @@
     "connection-kinds": {
       "implementation": {
         "src/Thalovant.Sdk/ControlPlane.cs": "def2b3d10967bf514041dab90e95ebbdb40f64c1d2d3e380f5488288b7916531",
-        "src/Thalovant.Sdk/Errors.cs": "661c8f112b7d1b8203bcdd740ce3b4afdf41d827126927ecc9a49a478904a3af"
+        "src/Thalovant.Sdk/Errors.cs": "6ea7d5ee4b7ea7cc73433ac91ffa8bfa8ed0cd2706bf020affe823514dd40398"
       },
       "reason": "CreateClientIdentityOptions.ConnectionType is sent as spec.connection_type; a kind the answer does not echo deletes the client with If-Match and throws ThalovantUnsupportedConnectionTypeException, as a 422 does when its detail or code, or a validation error's loc or msg, names connection_type -- never an echoed input. ThalovantApiException.FromResponse, the one place a failed response becomes an exception, classifies every refusal: ThalovantAuthenticationException (401, 423, 403 Insufficient scopes), ThalovantPlanException (402, 403 plan_limit), ThalovantAlreadyLinkedException with ClientId (409 home_assistant_already_linked), each keeping the api-errors fields. DeleteClientAsync reads the etag when none is given, retries once on 412, and counts 404 as deleted. Run against the shared connection-kinds vectors through a loopback API over the SDK's own HttpClient, recording the requests sent.",
       "status": "required",
@@ -102,7 +102,7 @@
     "connector-connections": {
       "implementation": {
         "src/Thalovant.Sdk/ControlPlane.cs": "def2b3d10967bf514041dab90e95ebbdb40f64c1d2d3e380f5488288b7916531",
-        "src/Thalovant.Sdk/Errors.cs": "661c8f112b7d1b8203bcdd740ce3b4afdf41d827126927ecc9a49a478904a3af",
+        "src/Thalovant.Sdk/Errors.cs": "6ea7d5ee4b7ea7cc73433ac91ffa8bfa8ed0cd2706bf020affe823514dd40398",
         "src/Thalovant.Sdk/Home.cs": "653ae68637ddc9fed30f9155932d5691b91e794f29762d399c59129832c73675"
       },
       "reason": "ThalovantConnectionTypes.Connector is the home-bridge kind (connector ids in Spec[\"connectors\"], each once; the SDK does not validate them). CreateClientIdentityAsync reads the answer's Idempotent-Replayed response header (not the intercom spelling) and its replay marker (code idempotent_replay): either one throws ThalovantCredentialsNotReplayedException, which carries the resource with its secrets removed and its ClientId, and never returns an identity the SDK made up; an answer without credentials that is not a replay keeps the old locally generated fallback, and the identity otherwise is the platform-issued one in initial_identify. BootstrapIdentityResult exposes Serves, ServesWarning (null when none) and Replayed. ThalovantApiException.FromResponse maps status and code, read at the top of the problem or inside an object detail, to ThalovantConnectionTypeUnavailableException (422 connection_type_unavailable, Reason, a subclass of ThalovantUnsupportedConnectionTypeException so existing handlers keep working), ThalovantConnectorsInvalidException (Reason, Known), ThalovantOwnerOnlyBesideLinkException (three 403 codes, LinkClientId), ThalovantHubScaleOutBreaksLinksException (Links), ThalovantIdempotencyKeySpentException and ThalovantPrivateHubOnlyException (Settings); connection_type_unknown and connection_type_ambiguous stay unsupported-kind refusals and an unlisted code stays a plain ThalovantApiException; the codes are exported as ConnectionProblemCode. Run through a stub HttpMessageHandler that answers with headers; there are no shared vectors for this capability.",
@@ -134,7 +134,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "acccf26f1c665042065fd0dd859f45e3114db5639bc256dda92209e5c6a8b829",
+        "src/Thalovant.Sdk/Client.cs": "f80378db58539071961a664b0eb0963b3bdd5a709b4e821fe8666bf0014e45b4",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a"
       },
       "reason": "CarryConversation and the client's per-session memory, run against the shared conversation vectors on net8.0 and net9.0.",
@@ -151,7 +151,7 @@
       "implementation": {
         "src/Thalovant.Sdk/ControlPlane.cs": "def2b3d10967bf514041dab90e95ebbdb40f64c1d2d3e380f5488288b7916531",
         "src/Thalovant.Sdk/DeviceLogin.cs": "d70b979a70e51bc894f19e3387e9f356d5475466ad7a79cdd5cb1b05fa489425",
-        "src/Thalovant.Sdk/Errors.cs": "661c8f112b7d1b8203bcdd740ce3b4afdf41d827126927ecc9a49a478904a3af",
+        "src/Thalovant.Sdk/Errors.cs": "6ea7d5ee4b7ea7cc73433ac91ffa8bfa8ed0cd2706bf020affe823514dd40398",
         "src/Thalovant.Sdk/Home.cs": "653ae68637ddc9fed30f9155932d5691b91e794f29762d399c59129832c73675"
       },
       "reason": "BeginDeviceLoginAsync, PollDeviceLoginAsync and RevokeApiTokenAsync in ControlPlane.cs, one request each, sharing the grant parsing and the single token poll with LoginWithBrowserAsync. A slow_down lengthens the per-code interval for good. Revoking the token in use is idempotent: a 401 on its own revoke counts as revoked, and a second revoke sends nothing. An empty scope list is left out of the request. A new BeginDeviceLoginAsync(scopes, clientName, clientId) overload and DeviceLoginOptions.ClientId send client_id only when given; the existing overload is unchanged, since an optional parameter would have broken compiled callers. ThalovantHome.HomeAssistantClientId (Home.cs) holds the id. DescribeDeviceLoginAsync reads GET /v1/auth/device/codes/{user_code}, signed in, into DeviceLoginRequest (DeviceLogin.cs), with ClientVerified true only when a client_id came with it. ThalovantDeviceLoginPendingException carries Interval, and the denied and expired outcomes are ThalovantApiException with the API's 400 (Errors.cs). Run against the shared device-login vectors on net8.0 and net9.0, each answer served by a loopback API over the SDK's own HttpClient with every request checked against its case.",
@@ -168,12 +168,12 @@
     },
     "home-link": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "acccf26f1c665042065fd0dd859f45e3114db5639bc256dda92209e5c6a8b829",
-        "src/Thalovant.Sdk/Errors.cs": "661c8f112b7d1b8203bcdd740ce3b4afdf41d827126927ecc9a49a478904a3af",
+        "src/Thalovant.Sdk/Client.cs": "f80378db58539071961a664b0eb0963b3bdd5a709b4e821fe8666bf0014e45b4",
+        "src/Thalovant.Sdk/Errors.cs": "6ea7d5ee4b7ea7cc73433ac91ffa8bfa8ed0cd2706bf020affe823514dd40398",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
         "src/Thalovant.Sdk/Home.cs": "653ae68637ddc9fed30f9155932d5691b91e794f29762d399c59129832c73675",
         "src/Thalovant.Sdk/Noise.cs": "b6511a953c5af1167a364938f0adcbe434590bc7879f46d0ef42184052e70284",
-        "src/Thalovant.Sdk/Session.cs": "442c060fa128e00df22372af40fc3e7975c96bd7947fd49e27927d1e7fc5e9bd",
+        "src/Thalovant.Sdk/Session.cs": "9777263eb797df1cf488daba8b55f0fdefc918208824a08c75aedc26e163332c",
         "src/Thalovant.Sdk/Transport.cs": "d56c7265ae249ac4d2e22fd94111b77492064bc300693f089fa4ec9657d6f277"
       },
       "reason": "ThalovantHome (Home.cs) holds the contract: the code lists; the portable plain-speech rules in linear time (a tag is < or </ and an ASCII letter up to the next unquoted >, numeric references, the five XML entities and nbsp, Unicode White_Space); the response; and the answer inside the hub's 10 s counted from arrival. The handler runs detached and is answered timeout at the deadline whatever it does. A reply that could only go out late is withdrawn: its wait for the send lock is cancelled, so it is never sent and the link is left as it was. ThalovantContext.StripSsml (Events.cs) uses the same tag rule for display text. ThalovantClient.ReplyAsync and AnswerHomeRequests (Client.cs) send the answer as an OVOS-MSG-1 section 5.2 reply built from ThalovantEvent.Context, with no destination when it had no source. Keeping the link up: Transport.cs reads 1000, 1005 and 1008 as a refusal (CloseRefuses) during the handshake, or within 750 ms after it while nothing from the hub has decrypted under the session's keys. Any decrypted frame counts: JSON, WIRE-1, a chunk, or the encrypted HELLO. Such a refusal right after an XX handshake is ThalovantClientKeyRejectedException (Errors.cs), a ThalovantHubRefusedException naming both key folders; after KK it stays a plain refusal. Transport.cs also treats a Noise answer that does not authenticate and a 401/403 upgrade (read from the message on netstandard2.1) as refusals, follows a failed KK with one XX at once, and reports a key that contradicts its pin (Noise.cs) as ThalovantHubKeyChangedException. Session.cs asks a pure LinkSupervisor after every attempt, stops at once on a changed hub key or a rejected client key, and re-waits settle, probe and retry on a Stopwatch. home-link-vectors.json runs through a real HiveMindWssTransport, its queued cases on a link whose send path another frame holds. link-keeping-vectors.json runs its close and supervise cases against the pure functions and its handshake cases as a kept link connects, against a loopback hub doing the WebSocket upgrade and the Noise handshake for real and pinning a client's first key as hivemind-core does.",
@@ -247,7 +247,7 @@
     },
     "mesh": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "acccf26f1c665042065fd0dd859f45e3114db5639bc256dda92209e5c6a8b829",
+        "src/Thalovant.Sdk/Client.cs": "f80378db58539071961a664b0eb0963b3bdd5a709b4e821fe8666bf0014e45b4",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a"
       },
       "reason": "OnHive over the five hive kinds, and PropagateAsync/EscalateAsync/BroadcastAsync. Run against the shared mesh vectors.",
@@ -262,25 +262,30 @@
     },
     "refusal": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "acccf26f1c665042065fd0dd859f45e3114db5639bc256dda92209e5c6a8b829",
-        "src/Thalovant.Sdk/Errors.cs": "661c8f112b7d1b8203bcdd740ce3b4afdf41d827126927ecc9a49a478904a3af",
-        "src/Thalovant.Sdk/Refusal.cs": "dff4e8b79ceb6816b1386c9079f648e057647f472ae65aaaf5c5a74484d6a8f8"
+        "src/Thalovant.Sdk/Client.cs": "f80378db58539071961a664b0eb0963b3bdd5a709b4e821fe8666bf0014e45b4",
+        "src/Thalovant.Sdk/Errors.cs": "6ea7d5ee4b7ea7cc73433ac91ffa8bfa8ed0cd2706bf020affe823514dd40398",
+        "src/Thalovant.Sdk/Refusal.cs": "dff4e8b79ceb6816b1386c9079f648e057647f472ae65aaaf5c5a74484d6a8f8",
+        "src/Thalovant.Sdk/Runtime.cs": "55b3f2548bc3ef2ecf4d2b6f0b4f32ecab1fc2f0e5a32a205cdc9ad8dc623536",
+        "src/Thalovant.Sdk/Session.cs": "9777263eb797df1cf488daba8b55f0fdefc918208824a08c75aedc26e163332c"
       },
-      "reason": "Refusal.BelongsToAsk() and Refusal.ErrorFor() in src/Thalovant.Sdk/Refusal.cs, applied by AskState.Process() and AskAsync() in Client.cs, which counts asks, queries and fire-and-forget utterances inside the shared grace window -- recorded once connected and immediately before the publish, and kept when that publish throws. ThalovantPolicyDeniedException carries Quota -- read from every numeric shape a JsonValue holds -- and ThalovantUnansweredException is new; both remain ThalovantRuntimeException. Run against the shared refusal vectors plus collector-level cases.",
+      "reason": "Refusal.BelongsToAsk() and Refusal.ErrorFor() in src/Thalovant.Sdk/Refusal.cs, applied by AskState.Process() and AskAsync() in Client.cs, which counts asks, queries and fire-and-forget utterances inside the shared grace window -- recorded once connected and immediately before the publish, and kept when that publish throws. ThalovantPolicyDeniedException carries Quota -- read from every numeric shape a JsonValue holds -- and ThalovantUnansweredException is new; both remain ThalovantRuntimeException. Run against the shared refusal vectors plus collector-level cases. An ask or query the hub finishes (ovos.utterance.handled, hive.query.complete) with no speech and no failure throws ThalovantNoReplyException, a ThalovantTimeoutException; a deadline without that is the plain ThalovantTimeoutException; HubSession keeps its link on it. Run against every case of the shared no-reply vectors in NoReplyVectorTests.",
       "status": "required",
       "tests": {
+        "tests/Thalovant.Sdk.Tests/Fixtures/no-reply-vectors.json": "d6e62f5e84b523caf10e74003e82d9e99e284ddee047ebe06cd11de6852c0934",
         "tests/Thalovant.Sdk.Tests/Fixtures/refusal-vectors.json": "6b0f4128f1cc9fd8a54944410ce93c6515bac6cde9257284e313a4fea825bfcb",
+        "tests/Thalovant.Sdk.Tests/NoReplyVectorTests.cs": "b73a6c87b045ca4259d67a5560bcf6d124abdfa6076700c007015840a74c31f7",
         "tests/Thalovant.Sdk.Tests/RefusalVectorTests.cs": "250c123e27516b6c6c8e5f505a04001826e39facc56a709fa8c39c2515173164",
-        "tests/Thalovant.Sdk.Tests/RuntimeTests.cs": "0d7cbbd64ecca8e88882c7caf85a2ddb21285c43f93c52123b54897f50a97b1c"
+        "tests/Thalovant.Sdk.Tests/RuntimeTests.cs": "4a631147142e98c8fe60ca4b5e165c51c3677381c7dbbba2e9b520015cda2832"
       },
       "vectors": {
+        "no-reply-vectors.json": "tests/Thalovant.Sdk.Tests/Fixtures/no-reply-vectors.json",
         "refusal-vectors.json": "tests/Thalovant.Sdk.Tests/Fixtures/refusal-vectors.json"
       }
     },
     "runtime": {
       "implementation": {
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
-        "src/Thalovant.Sdk/Runtime.cs": "037c680410a2839321bf29e5ee1d318be87989cac0aeb2fb9a80b7faaca40fff",
+        "src/Thalovant.Sdk/Runtime.cs": "55b3f2548bc3ef2ecf4d2b6f0b4f32ecab1fc2f0e5a32a205cdc9ad8dc623536",
         "src/Thalovant.Sdk/Transport.cs": "d56c7265ae249ac4d2e22fd94111b77492064bc300693f089fa4ec9657d6f277"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. HiveMind #251/#252 only changes the Python upstream client dispatcher; this consumer uses native single-dispatch transports (MCP delegates to the Node SDK), or caller-owned frame parsing in embedded C. No Python HiveMind bus dependency or slave-protocol reinjection exists here. Python now requires fixed upstream 1.1.9a1 and removes its identity-based suppression; equal independent native frames remain distinct. Reply claim metadata follows the Python string-ID contract, with first-seen ordering, case-sensitive fallback stages and legacy unstamped success. Invalid non-string stamps are ignored. Embedded C exposes bounded extraction and claim classification while its caller retains ordered IDs. ThalovantReply.Claimed now checks ThalovantReply.ThalovantClaimedMetaKey (\"thalovant_claimed\") before the fallback-tier heuristic: only a literal boolean true on the skill's own speak event (ThalovantEvents.Speak or ThalovantEvents.OvosUtteranceSpeak, not the wider MediaEvents set, which also holds a skill sound clip) asserts a genuine claim, and it is checked after the same handled/ok/no-failure gate, so it can never rescue a failed or unhandled reply. A correlated event of another kind this reply happens to carry, such as ovos.utterance.handled, cannot assert a claim even if it carries the same meta shape. A skill that never sets it is judged exactly as before.",
@@ -289,7 +294,7 @@
         "tests/Thalovant.Sdk.Tests/Fixtures/reply-claim-vectors.json": "303bc10666baafbc85e67d7a9dcd6e0fbb16a99e539aed6d829fb0f4744c96b8",
         "tests/Thalovant.Sdk.Tests/NoiseTransportTests.cs": "54076eaea06a0b7d7592478a0d7bf5e024c80b1af727eed6a68f13d4ebc81304",
         "tests/Thalovant.Sdk.Tests/ReplyClaimsTests.cs": "6af27beab0577468bba19ad37a2970a05427ee072bbdf03221c65fc61d1bcf0a",
-        "tests/Thalovant.Sdk.Tests/RuntimeTests.cs": "0d7cbbd64ecca8e88882c7caf85a2ddb21285c43f93c52123b54897f50a97b1c"
+        "tests/Thalovant.Sdk.Tests/RuntimeTests.cs": "4a631147142e98c8fe60ca4b5e165c51c3677381c7dbbba2e9b520015cda2832"
       },
       "vectors": {
         "reply-claim-vectors.json": "tests/Thalovant.Sdk.Tests/Fixtures/reply-claim-vectors.json"
@@ -297,7 +302,7 @@
     },
     "session": {
       "implementation": {
-        "src/Thalovant.Sdk/Session.cs": "442c060fa128e00df22372af40fc3e7975c96bd7947fd49e27927d1e7fc5e9bd"
+        "src/Thalovant.Sdk/Session.cs": "9777263eb797df1cf488daba8b55f0fdefc918208824a08c75aedc26e163332c"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The connected-client factory owns failed connection cleanup; Python performs that dial internally and retains failed retirement before replacement. HubSession also keeps a link: ConnectAsync settles a new link for 0.75 s so a close right after the handshake reads as a refusal, and RunAsync redials on the ladder and treats refusals as not yet admitted for HubSessionPolicy.RefusalGraceSeconds; run against an in-memory hub that completes the real Noise handshake.",
       "status": "required",
@@ -337,7 +342,8 @@
     "a0722fec2c5404d1b822e17b9da787370ad7630026c85c25d02f10dc66e8d003",
     "8687c8429e2827ce098a22bfcdeee6545b8bfdf4a18d2ff4c1371eeb477b487c",
     "45c675d3175249f07bc73589f88f049c8dbec34f0064515c8b176d5ef03c89fd",
-    "5a17762611ba15c973d9561fafae4136ee77dbde90be8997a190074164965975"
+    "5a17762611ba15c973d9561fafae4136ee77dbde90be8997a190074164965975",
+    "e757f99ad11ec192bb699dbdd0a59cf882b9f5446fefb41341410481038063dd"
   ],
   "schema_version": 1
 }

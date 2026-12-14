@@ -3,7 +3,7 @@
 | Fact | Value |
 | :--- | :--- |
 | Package | Thalovant.Sdk (NuGet) |
-| Version | 0.11.2 (src/Thalovant.Sdk/Thalovant.Sdk.csproj) |
+| Version | 0.11.3 (src/Thalovant.Sdk/Thalovant.Sdk.csproj) |
 | Targets | net8.0, netstandard2.1 (Unity 2021+); tests on net8.0 and net9.0 |
 | Public surface | ThalovantClient, ThalovantControlPlane (src/Thalovant.Sdk) |
 | Sign-in | `BrowserLoginAsync` (PKCE on a loopback redirect), `InteractiveLoginAsync` (`LoginMethod.Auto`/`Browser`/`Device`), `LoginWithBrowserAsync` (device login), `LoginAsync` (password) |
@@ -13,6 +13,10 @@
 | Conformance | `contracts/conformance-results.json`, written by `THALOVANT_CONFORMANCE_OUT=... dotnet test`; browser-login: 119 cases |
 | Request origin | every URL the SDK sends to is refused off the API's origin (`ThalovantControlPlane.RequireApiOrigin`), and a redirect is an error, not followed: the SDK switches automatic redirects off on every handler it can reach and refuses an injected `HttpClient` for credential-bearing requests. A terminal `HttpMessageHandler` of the caller's own that follows redirects by itself is outside both |
 | Silent ask | `ThalovantNoReplyException` (a `ThalovantTimeoutException`): the hub finished (`ovos.utterance.handled` / `hive.query.complete`) and spoke nothing; `HubSession` keeps its link. No finish, no speech and no failure event by the deadline: plain `ThalovantTimeoutException`; a silent turn's conversation state is kept |
+| API errors | `ThalovantApiException`: `StatusCode`, `ErrorCode`, `Detail`, `Fields` (0.11.3), `RetryAfter`, `Problem` (a copy per read), `Body`; `Message` and `ToString()` never carry what a 422 echoed (`Errors.cs`) |
+| 429 | `ThalovantRateLimitedException` (0.11.3), still a `ThalovantApiException`; wait in `RetryAfter` |
+| Who is signed in | `GetProfileAsync()` -> `GET /v1/users/profile` (0.11.3) |
+| Parity audit | 2026-12-14: every capability acknowledged against `e1c20e173380`; report `SmartGic/audit/SDK_PARITY_2026-12-14.md` |
 | Chat apps (`/v1/bridges`) | not covered (`chat-apps` not applicable); see the Python, Node, Go or Rust SDK or the MCP server |
 | Release | merge to `main` with release-relevant changes -> `auto-release.yml` |
 - Serialization (0.11.1): secret properties of `ThalovantIdentity` (`AccessKey`, `Password`, `CryptoKey`, `DefaultMaster`, ...), `MqttBrokerCredentials`, `BootstrapIdentityResult`, `ThalovantControlPlane` (`AccessToken`), `DeviceAuthorization` (`DeviceCode`, `Raw`), `DeviceLoginResult` (`AccessToken`, `Raw`) and `NativeSignIn` (`State`, `Verifier`) carry `[JsonIgnore, IgnoreDataMember]`. Persist an identity with `ThalovantIdentity.ToJsonObject(includeSecrets: true)` (also on `MqttBrokerCredentials` and `BootstrapIdentityResult`); for the others read the property on purpose (`authorization.DeviceCode`, `login.AccessToken`).

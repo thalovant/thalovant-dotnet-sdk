@@ -104,6 +104,15 @@ namespace Thalovant
         /// </summary>
         public TimeSpan? RetryAfter { get; private set; }
 
+        /// <summary>
+        /// What a refusal is about, by name, never by value: the strings of the
+        /// problem's <c>fields</c> list (at its top, or inside a <c>detail</c>
+        /// that is itself an object, where FastAPI's envelope puts it), in
+        /// order. Empty when the body names none, and for a failure with no
+        /// answer.
+        /// </summary>
+        public IReadOnlyList<string> Fields { get; } = Array.Empty<string>();
+
         public ThalovantApiException(string message, int? statusCode = null, string? body = null, string? errorCode = null)
             : this(message, statusCode, body, errorCode, ParseProblem(body))
         {
@@ -124,6 +133,33 @@ namespace Thalovant
             ErrorCode = errorCode ?? ProblemText(problem, "code");
             Detail = ProblemText(problem, "detail");
             RetryAfter = RetryAfterIn(problem);
+            Fields = FieldNamesIn(problem);
+        }
+
+        /// <summary>The strings of a problem's <c>fields</c> list, at its top or inside a <c>detail</c> object.</summary>
+        private static IReadOnlyList<string> FieldNamesIn(JsonObject? problem)
+        {
+            if (problem is null)
+            {
+                return Array.Empty<string>();
+            }
+            foreach (var source in new[] { problem, problem["detail"] as JsonObject })
+            {
+                if (source?["fields"] is JsonArray items)
+                {
+                    var names = new List<string>();
+                    foreach (var item in items)
+                    {
+                        if (item is JsonValue value && value.GetValueKind() == JsonValueKind.String
+                            && value.TryGetValue<string>(out var name))
+                        {
+                            names.Add(name);
+                        }
+                    }
+                    return names.AsReadOnly();
+                }
+            }
+            return Array.Empty<string>();
         }
 
         /// <summary>A problem's <c>retry_after_seconds</c>, at its top or inside a <c>detail</c> object.</summary>
@@ -194,6 +230,10 @@ namespace Thalovant
                     return new ThalovantIdempotencyKeySpentException(message, statusCode, body, problem);
                 case (422, ConnectionProblemCode.SkillConfigPrivateHubOnly):
                     return new ThalovantPrivateHubOnlyException(message, statusCode, body, problem);
+            }
+            if (statusCode == 429)
+            {
+                return new ThalovantRateLimitedException(message, statusCode, body, problem);
             }
             return new ThalovantApiException(message, statusCode, body, null, problem);
         }
@@ -369,6 +409,32 @@ namespace Thalovant
         }
 
         internal ThalovantAuthenticationException(string message, int statusCode, string body, JsonObject? problem)
+            : base(message, statusCode, body, null, problem)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Too many requests (HTTP 429): wait <see cref="ThalovantApiException.RetryAfter"/>
+    /// before asking again.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ThalovantApiException.RetryAfter"/> is the problem's
+    /// <c>retry_after_seconds</c> (at its top or inside its <c>detail</c>
+    /// object), else the <c>Retry-After</c> header in seconds, else
+    /// <c>RateLimit-Reset</c>; null when the answer named no wait. Before 0.11.3
+    /// a 429 was a plain <see cref="ThalovantApiException"/>, which this still
+    /// is, so a handler that catches that, or tests <c>StatusCode == 429</c>,
+    /// keeps working.
+    /// </remarks>
+    public class ThalovantRateLimitedException : ThalovantApiException
+    {
+        public ThalovantRateLimitedException(string message, int? statusCode = 429, string? body = null, string? errorCode = null)
+            : base(message, statusCode, body, errorCode)
+        {
+        }
+
+        internal ThalovantRateLimitedException(string message, int statusCode, string body, JsonObject? problem)
             : base(message, statusCode, body, null, problem)
         {
         }

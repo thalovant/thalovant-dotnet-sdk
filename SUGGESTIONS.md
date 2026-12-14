@@ -1,5 +1,17 @@
 # Suggestions: thalovant-dotnet-sdk
 
+## Keep a 422's echoed words out of `Problem` and `Body` (after the Python reference)
+
+- **Problem:** `ThalovantApiException.Problem` and `Body` keep the whole answer. On routes outside the API's no-echo list, a 422 echoes the request in `errors[].input` and `ctx`, so a logger that destructures exception properties writes a person's words. The shared `api-error-vectors.json` requires `problem` to keep them today.
+- **Proposal:** when the Python reference changes the vectors (its `fix/intercom-problem-privacy` work), port it: drop or mark `input`/`ctx` in `Problem`, and keep `Body` out of serialization (`[JsonIgnore, IgnoreDataMember]`, as 0.11.1 did for secrets).
+- **Impact:** medium. Defence in depth for every 422.
+
+## `ai_disclosure`, notifications and fleet devices
+
+- **Problem:** the API sends `ai_disclosure` on sign-in token answers (contract 14) and has `/v1/notifications` and `/v1/fleet/devices`. No SDK covers them, the reference included (2026-12-14 audit).
+- **Proposal:** port them after the Python reference adds them with vectors. `ai_disclosure` comes first.
+- **Impact:** medium for apps that must show the disclosure.
+
 ## Decide whether this SDK should manage chat apps
 
 - **Problem:** chat apps (`/v1/bridges`) are not covered here; they are recorded as not applicable.

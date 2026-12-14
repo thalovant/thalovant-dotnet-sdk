@@ -1,5 +1,17 @@
 # FAQ: thalovant-dotnet-sdk
 
+**How do I wait out a rate limit?**
+Catch `ThalovantRateLimitedException` (0.11.3 and later; every HTTP 429) and wait `RetryAfter` before trying again. `RetryAfter` is null when the API named no wait. Use a short backoff then. It is still a `ThalovantApiException`.
+
+**Which settings did the API refuse?**
+`ThalovantApiException.Fields` (0.11.3 and later) lists the names the problem's `fields` names, at its top or inside an object `detail`. It holds names, never values.
+
+**How do I show who a program is signed in as?**
+`await api.GetProfileAsync()` returns the account from `GET /v1/users/profile` (`id`, `email`, `display_name`, `role`, `plan`, `scopes`). A 401 is a `ThalovantAuthenticationException`.
+
+**Can logging an API error write what the person typed?**
+`Message` and `ToString()` cannot: the shared vectors and `ApiErrorModelTests` pin that a 422's echoed `input` never reaches them. `Problem` and `Body` still hold the whole answer, the echoed `input` and `ctx` included. Do not log them whole, and do not destructure the exception's properties into a log (Serilog's `{@Error}` with an exception destructurer, for example). Read `ErrorCode`, `Detail` and `Fields`.
+
 **Can I manage chat apps (Telegram, Discord, Matrix, Mattermost, Twitch bridges) with this SDK?**
 No. Chat apps are managed from the console, the Python, Node, Go and Rust SDKs, or the MCP server. `contracts/sdk-parity.json` records the `chat-apps` capability as not applicable here.
 

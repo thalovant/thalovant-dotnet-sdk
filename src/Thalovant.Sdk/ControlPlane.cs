@@ -892,6 +892,24 @@ namespace Thalovant
             return RequestObjectAsync("GET", PathWithQuery("/v1/hubs", parameters), cancellationToken: cancellationToken);
         }
 
+        /// <summary>
+        /// The signed-in account (<c>GET /v1/users/profile</c>): <c>id</c>,
+        /// <c>email</c>, <c>display_name</c>, <c>role</c>, <c>plan</c>,
+        /// <c>scopes</c> and the rest the API sends.
+        /// </summary>
+        /// <remarks>
+        /// The API wraps the account in <c>data</c>; this returns what is inside,
+        /// or the whole answer when it has no <c>data</c> object. It answers an
+        /// API token as well as a session, so a program can show who it is
+        /// signed in as.
+        /// </remarks>
+        public async Task<JsonObject> GetProfileAsync(CancellationToken cancellationToken = default)
+        {
+            var body = await RequestObjectAsync("GET", "/v1/users/profile", cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            return body["data"] is JsonObject profile ? (JsonObject)profile.DeepClone() : body;
+        }
+
         public Task<JsonObject> GetHubAsync(string hubId, CancellationToken cancellationToken = default)
         {
             return RequestObjectAsync("GET", "/v1/hubs/" + Uri.EscapeDataString(hubId), cancellationToken: cancellationToken);

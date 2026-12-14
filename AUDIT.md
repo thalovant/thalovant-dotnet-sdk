@@ -2,6 +2,22 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2026-12-14: fixed in 0.11.3 (CodeRabbit, PR 61), an unreadable 429 was the base type
+
+`BrowserSignIn.Failure` (`src/Thalovant.Sdk/BrowserLogin.cs`) caught the `InvalidOperationException` of a body whose property names System.Text.Json cannot decode and built a plain `ThalovantApiException`, so a 429 like that skipped `ThalovantRateLimitedException`. It now picks the subtype for a 429 and keeps the header wait. Test: `BrowserLoginTests.ARateLimitWhoseNamesCannotBeReadIsStillARateLimit`.
+
+## 2026-12-14: fixed in 0.11.3, the error model lacked `fields` and a 429 kind
+
+The parity audit (Python `origin/main` `2d5a1bc`, digest `e1c20e173380`; report `SmartGic/audit/SDK_PARITY_2026-12-14.md`) passed the gate for every capability. Beside the shared vectors, `ThalovantApiException` (`src/Thalovant.Sdk/Errors.cs`) had no `Fields`, which Python, Rust, Node and Go all read. A 429 also arrived as a plain `ThalovantApiException`, where the others have a rate-limited kind. `ThalovantControlPlane` had no `GetProfileAsync` (Python `get_profile`). All three are added, with tests in `tests/Thalovant.Sdk.Tests/ApiErrorModelTests.cs`.
+
+## 2026-12-14: open, `Problem` and `Body` keep a 422's echoed `input` and `ctx`
+
+On routes outside the API's no-echo list (`thalovant-api` `app/middleware/errors.py` `NO_ECHO_PREFIXES`), a 422 echoes the request in `errors[].input` and `ctx`. `Message` and `ToString()` never carry it (`ApiErrorVectorTests`, `ApiErrorModelTests.ARateLimitNeverPrintsWhatTheBodyEchoed`). `Problem` and `Body` hold it, though, so a logger that destructures exception properties writes a person's words. The shared `api-error-vectors.json` require `problem` whole, so the change starts in the Python reference (`SUGGESTIONS.md`).
+
+## 2026-12-14: test run note
+
+At a load average near 60 from other work, `dotnet test -f net9.0` failed one of 978 tests: `HomeLinkSessionTests.AHubThatClosesRightAfterTheHandshakeRefusedTheCredentials` (`HomeLinkSessionTests.cs:73`, the connect in `Transport.cs:375`). Rerun with the other 63 home-link and API-error tests, it passed. It is a timing test, untouched by this change.
+
 ## 2026-11-29: open, a query's failures are not typed as an ask's are
 
 `ThalovantClient.QueryAsync` in `src/Thalovant.Sdk/Runtime.cs` throws a bare `ThalovantRuntimeException` ("Hub reported ...") for a refusal or an unmatched intent with no speech, where `AskAsync` (through `Refusal.ErrorFor`) and the Python reference's query throw the typed `ThalovantPolicyDeniedException` or `ThalovantUnansweredException`. A query whose deadline passes after an intent failure, with no `hive.query.complete`, is also a plain timeout here and the intent failure's error in Python. Neither is a no-reply case; found while porting `ThalovantNoReplyException` (0.11.2) and left unchanged.

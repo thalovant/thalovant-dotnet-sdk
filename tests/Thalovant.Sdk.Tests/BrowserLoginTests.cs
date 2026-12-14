@@ -500,6 +500,20 @@ public sealed class BrowserLoginTests
     }
 
     [Fact]
+    public async Task ARateLimitWhoseNamesCannotBeReadIsStillARateLimit()
+    {
+        // A 429 whose body has a property name System.Text.Json cannot decode.
+        using var api = new Api(overrides: request => request.Path == "/v1/auth/native/config"
+            ? new TinyResponse(429, "application/json", """{"\uD800":1}""")
+            : null);
+        var plane = new ThalovantControlPlane(apiUrl: api.Url);
+        var error = await Assert.ThrowsAnyAsync<ThalovantApiException>(
+            () => plane.BrowserLoginAsync(new BrowserLoginOptions { OpenBrowser = false }));
+        Assert.IsType<ThalovantRateLimitedException>(error);
+        Assert.Equal(429, error.StatusCode);
+    }
+
+    [Fact]
     public async Task AConfigurationThatCannotBeReadIsUnusableAndAutoTurnsToADeviceLogin()
     {
         using var api = new Api(overrides: request => request.Path == "/v1/auth/native/config"

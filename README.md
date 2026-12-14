@@ -179,6 +179,29 @@ src/Thalovant.Sdk/ListingData --test-dir tests/Thalovant.Sdk.Tests/Fixtures`.
 `api.AnalyticsOverviewAsync(new AnalyticsOverviewOptions { Range = "7d" })`
 reads the dashboard overview.
 
+### Who is signed in, and reading an API error
+
+`await api.GetProfileAsync()` returns the signed-in account (`GET /v1/users/profile`:
+`id`, `email`, `display_name`, `role`, `plan`, `scopes`). It works with an API token.
+
+A refused request throws a `ThalovantApiException`. Branch on `ErrorCode`, show `Detail`,
+and read `Fields` for the names of the settings it refused. Every HTTP 429 is a
+`ThalovantRateLimitedException`: wait `RetryAfter` before trying again.
+
+```csharp
+try
+{
+    var me = await api.GetProfileAsync();
+}
+catch (ThalovantRateLimitedException limited)
+{
+    await Task.Delay(limited.RetryAfter ?? TimeSpan.FromSeconds(5));
+}
+```
+
+`Message` and `ToString()` never carry what a 422 echoed back from the request, but
+`Problem` and `Body` hold the whole answer. Do not log those whole.
+
 ## Development
 
 ```bash

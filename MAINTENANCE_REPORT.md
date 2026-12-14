@@ -1,5 +1,21 @@
 # Maintenance Report
 
+## 2026-12-14: CodeRabbit review of PR 61: an unreadable 429 is still a rate limit
+
+Changed: `src/Thalovant.Sdk/BrowserLogin.cs` `BrowserSignIn.Failure` returns `ThalovantRateLimitedException` for a 429 whose body cannot be read (its `InvalidOperationException` fallback built the base `ThalovantApiException`), keeping the header wait; `SUGGESTIONS.md` says `ai_disclosure` is readable today through `DeviceLoginResult.Raw` and only typed access is missing. Why: CodeRabbit traced `{"\uD800":1}` on a 429 from `/v1/auth/native/config` to the base type, against the CHANGELOG, README and FAQ promise that every 429 is the subtype. Test: `BrowserLoginTests.ARateLimitWhoseNamesCannotBeReadIsStillARateLimit`. `contracts/sdk-parity.json` carries the new hashes of both files.
+
+Verification: `dotnet test tests/Thalovant.Sdk.Tests`: net9.0 979 passed, 0 failed. The net8.0 target did not run here (no .NET 8 runtime on this machine); CI runs it.
+
+Transparency Report: AI model Claude Opus 5.5. Actions: checked both CodeRabbit findings against the code, changed the fallback, added the test, corrected the suggestion and refreshed the parity hashes. Oversight: none yet; PR review pending.
+
+## 2026-12-14: parity audit; `Fields`, `ThalovantRateLimitedException`, `GetProfileAsync` (0.11.3)
+
+Audited against the Python reference (`origin/main` `2d5a1bc`, digest `e1c20e173380`), the Rust SDK (`40ef4fa`) and thalovant-api (`8b37b8c`). The local clone was at 0.8.4 (2026-09-21) and GitHub at 0.11.2, so the clone was the gap. The parity gate verified every capability. `chat-apps`, `intercom` and `link-carriers` stay not applicable, as recorded. Changed: `Errors.cs` (`ThalovantApiException.Fields`; `ThalovantRateLimitedException` for every 429, built in `FromResponse`), `ControlPlane.cs` (`GetProfileAsync`), the csproj version (0.11.3), `ApiErrorModelTests.cs` (11 tests, made-up accented names), and `contracts/sdk-parity.json` (new hashes for `Errors.cs` and `ControlPlane.cs`; the new tests as evidence for `api-errors` and `control`). README, QUICK_FACTS, FAQ, AUDIT, SUGGESTIONS and CHANGELOG are updated. The `docs.thalovant.com` .NET page is not. Nothing was packed, tagged or published.
+
+Verification: `dotnet build -c Release` (net8.0 and netstandard2.1): 0 warnings, 0 errors. `dotnet test -c Release -f net9.0`: 977 of 978 passed. The one failure was the load-sensitive `HomeLinkSessionTests.AHubThatClosesRightAfterTheHandshakeRefusedTheCredentials` (AUDIT), which passed on rerun with its class and the API-error tests (64/64). The net8.0 test target was not run: this laptop has only the .NET 9 runtime, and nothing was installed (CI runs both). The parity gate (`check-sdk-parity.py --consumer thalovant-dotnet-sdk`) is verified. Not verified on Windows or against a live API.
+
+Transparency Report: AI model Claude Opus 5.5. Actions: ran the parity gate and a route and error-model comparison, wrote `Fields`, `ThalovantRateLimitedException`, `GetProfileAsync` and their tests, refreshed the parity evidence, bumped the version and updated the docs. Oversight: none yet; PR review pending, not merged.
+
 ## 2026-11-29: an ask the hub finishes without speaking (0.11.2)
 
 Ports thalovant-python-sdk#119. Changed: `Errors.cs` (`ThalovantNoReplyException`; `ThalovantTimeoutException` unsealed), `Client.cs` (`AskAsync`), `Runtime.cs` (`QueryAsync`), `Session.cs` (`HubSession` keeps its link), `Client.cs` again after review (a silent turn's conversation state is recorded before the throw; `QueryAsync` carries no conversation state, so it needed nothing), the csproj version, `NoReplyVectorTests.cs`, `RuntimeTests.cs`, the vendored `no-reply-vectors.json` and `contracts/sdk-parity.json`.

@@ -3,7 +3,7 @@
 | Fact | Value |
 | :--- | :--- |
 | Package | Thalovant.Sdk (NuGet) |
-| Version | 0.11.3 (src/Thalovant.Sdk/Thalovant.Sdk.csproj) |
+| Version | 0.11.4 (src/Thalovant.Sdk/Thalovant.Sdk.csproj) |
 | Targets | net8.0, netstandard2.1 (Unity 2021+); tests on net8.0 and net9.0 |
 | Public surface | ThalovantClient, ThalovantControlPlane (src/Thalovant.Sdk) |
 | Sign-in | `BrowserLoginAsync` (PKCE on a loopback redirect), `InteractiveLoginAsync` (`LoginMethod.Auto`/`Browser`/`Device`), `LoginWithBrowserAsync` (device login), `LoginAsync` (password) |
@@ -13,9 +13,12 @@
 | Conformance | `contracts/conformance-results.json`, written by `THALOVANT_CONFORMANCE_OUT=... dotnet test`; browser-login: 119 cases |
 | Request origin | every URL the SDK sends to is refused off the API's origin (`ThalovantControlPlane.RequireApiOrigin`), and a redirect is an error, not followed: the SDK switches automatic redirects off on every handler it can reach and refuses an injected `HttpClient` for credential-bearing requests. A terminal `HttpMessageHandler` of the caller's own that follows redirects by itself is outside both |
 | Silent ask | `ThalovantNoReplyException` (a `ThalovantTimeoutException`): the hub finished (`ovos.utterance.handled` / `hive.query.complete`) and spoke nothing; `HubSession` keeps its link. No finish, no speech and no failure event by the deadline: plain `ThalovantTimeoutException`; a silent turn's conversation state is kept |
-| API errors | `ThalovantApiException`: `StatusCode`, `ErrorCode`, `Detail`, `Fields` (0.11.3), `RetryAfter`, `Problem` (a copy per read), `Body`; `Message` and `ToString()` never carry what a 422 echoed (`Errors.cs`) |
+| API errors | `ThalovantApiException`: `StatusCode`, `ErrorCode`, `Detail` (the body's `detail`, else its `message`, 0.11.4), `Fields` (0.11.3; a list at the top wins even when empty), `RetryAfter`, `Problem` (a copy per read), `Body`; `Message` and `ToString()` never carry what a 422 echoed (`Errors.cs`) |
 | 429 | `ThalovantRateLimitedException` (0.11.3), still a `ThalovantApiException`; wait in `RetryAfter` |
 | Who is signed in | `GetProfileAsync()` -> `GET /v1/users/profile` (0.11.3) |
+| Parity reference | 0.11.4 acknowledges `1c4d9d53a07d` (Python main `4c1bf61`, 0.14.2); `docs/0.14.2-porting.md` there is the brief; `intercom` stays not applicable (no intercom route, so nothing to scrub) |
+| Unreachable API | `ThalovantApiUnreachableException` carries no `InnerException` (0.11.4): the transport error can hold the request |
+| Redacted URLs | `ToJsonObject()` cuts only `user:password@` from every URL string, host as written, scheme-less `//user:pw@host` included, no trailing slash added (0.11.4; `HubEndpoints.RedactedCredentials`) |
 | Parity audit | 2026-12-14: every capability acknowledged against `e1c20e173380`; report `SmartGic/audit/SDK_PARITY_2026-12-14.md` |
 | Chat apps (`/v1/bridges`) | not covered (`chat-apps` not applicable); see the Python, Node, Go or Rust SDK or the MCP server |
 | Release | merge to `main` with release-relevant changes -> `auto-release.yml` |

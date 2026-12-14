@@ -2116,7 +2116,7 @@ namespace Thalovant
             }
             catch (HttpRequestException exception)
             {
-                throw new ThalovantApiUnreachableException($"Thalovant API request failed: {exception.Message}", exception);
+                throw new ThalovantApiUnreachableException($"Thalovant API request failed: {exception.Message}");
             }
             using (response)
             {

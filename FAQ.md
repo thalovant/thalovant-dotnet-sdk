@@ -4,7 +4,11 @@
 Catch `ThalovantRateLimitedException` (0.11.3 and later; every HTTP 429) and wait `RetryAfter` before trying again. `RetryAfter` is null when the API named no wait. Use a short backoff then. It is still a `ThalovantApiException`.
 
 **Which settings did the API refuse?**
-`ThalovantApiException.Fields` (0.11.3 and later) lists the names the problem's `fields` names, at its top or inside an object `detail`. It holds names, never values.
+`ThalovantApiException.Fields` (0.11.3 and later) lists the names the problem's `fields` names, at its top or inside an object `detail`. It holds names, never values. A `fields` list at the top wins even when it is empty (0.11.4); the list inside `detail` is read only when the top one is absent or not a list.
+
+## Why is `Detail` set for an intercom refusal, and why does an unreachable API have no `InnerException`?
+
+Since 0.11.4 `Detail` is the body's `detail` string, else the `detail` inside an object `detail`, else the body's `message`, else the `message` inside an object `detail`; a `detail` sentence always wins. The intercom refusals carry their sentence in `message`. A `ThalovantApiUnreachableException` has no `InnerException` any more: the `HttpRequestException` can hold the request, and an announcement's text is in its body. Its message still says why (`Thalovant API request failed: ...`).
 
 **How do I show who a program is signed in as?**
 `await api.GetProfileAsync()` returns the account from `GET /v1/users/profile` (`id`, `email`, `display_name`, `role`, `plan`, `scopes`). A 401 is a `ThalovantAuthenticationException`.

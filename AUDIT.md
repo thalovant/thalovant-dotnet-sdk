@@ -2,6 +2,18 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2026-12-14: fixed in 0.11.4 (Python 0.14.2), a URL that does not parse kept its password
+
+`HubEndpoints.RedactedCredentials` (`src/Thalovant.Sdk/Protocols.cs`) used `Uri.TryCreate` and returned the value as it was when that failed, so `https://user:pw@host:99999`, `https://user:pw@:8443` and `https://user:pw@[::1/x` kept `user:pw@` in `ToJsonObject()` (`selectedEndpoint`, `default_master`, the data-plane endpoints and every URL string of the raw `hub` and `client` records), and a scheme-less `//user:pw@host` was never cut. It now cuts only `user:password@` of the authority, as written. Tests: `Parity0142Tests.OnlyTheUserinfoIsCutAndTheHostIsKeptAsWritten`, `TheRedactedFormCutsUserinfoFromEveryUrlStringIncludingOnesThatDoNotParse`. The query string is not redacted, as in Python.
+
+## 2026-12-14: fixed in 0.11.4, three smaller gaps against Python 0.14.2
+
+- `ThalovantApiException.Detail` ignored `message`, where the intercom refusals put their sentence (`Errors.cs`, `SentenceIn`). `Parity0142Tests.TheSentenceIsTheMessageWhenThereIsNoDetail` and the eight new shared vector cases.
+- `ThalovantApiUnreachableException` chained the `HttpRequestException`, which can hold the request (`ControlPlane.cs` `SendAsync`, `BrowserLogin.cs` `SendExchangeOnceAsync`). It has no `InnerException` now (`Parity0142Tests.AnApiThatNeverAnsweredKeepsNoTransportError`).
+- `NativeSignIn.CodeFrom` matched scheme, host and path but not the port (`NativeSignIn.cs` `SameTarget`): a callback to another port of the same host was accepted. `Parity0142Tests.ACallbackMustReachTheRedirectUrisPort`.
+
+Already right and now pinned: a `fields` list at the top wins even when empty (`ApiErrorModelTests`, the vector case "a fields list at the top wins over the one inside detail"). Not applicable: intercom error bodies, since this SDK has no intercom route (`Parity0142Tests.ThisSdkHasNoIntercomRouteToScrub`).
+
 ## 2026-12-14: fixed in 0.11.3 (CodeRabbit, PR 61), an unreadable 429 was the base type
 
 `BrowserSignIn.Failure` (`src/Thalovant.Sdk/BrowserLogin.cs`) caught the `InvalidOperationException` of a body whose property names System.Text.Json cannot decode and built a plain `ThalovantApiException`, so a 429 like that skipped `ThalovantRateLimitedException`. It now picks the subtype for a 429 and keeps the header wait. Test: `BrowserLoginTests.ARateLimitWhoseNamesCannotBeReadIsStillARateLimit`.
@@ -12,7 +24,7 @@ The parity audit (Python `origin/main` `2d5a1bc`, digest `e1c20e173380`; report 
 
 ## 2026-12-14: open, `Problem` and `Body` keep a 422's echoed `input` and `ctx`
 
-On routes outside the API's no-echo list (`thalovant-api` `app/middleware/errors.py` `NO_ECHO_PREFIXES`), a 422 echoes the request in `errors[].input` and `ctx`. `Message` and `ToString()` never carry it (`ApiErrorVectorTests`, `ApiErrorModelTests.ARateLimitNeverPrintsWhatTheBodyEchoed`). `Problem` and `Body` hold it, though, so a logger that destructures exception properties writes a person's words. The shared `api-error-vectors.json` require `problem` whole, so the change starts in the Python reference (`SUGGESTIONS.md`).
+On routes outside the API's no-echo list (`thalovant-api` `app/middleware/errors.py` `NO_ECHO_PREFIXES`), a 422 echoes the request in `errors[].input` and `ctx`. `Message` and `ToString()` never carry it (`ApiErrorVectorTests`, `ApiErrorModelTests.ARateLimitNeverPrintsWhatTheBodyEchoed`). `Problem` and `Body` hold it, though, so a logger that destructures exception properties writes a person's words. The shared `api-error-vectors.json` require `problem` whole, so the change starts in the Python reference (`SUGGESTIONS.md`). Python 0.14.2 strips `input` and `ctx` on its intercom routes only; this SDK has none, so the same open point stands for every other route.
 
 ## 2026-12-14: test run note
 

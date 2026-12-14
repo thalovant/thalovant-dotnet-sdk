@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.4
+
+Ports thalovant-python-sdk 0.14.2 and its follow-ups (#124, #126; `docs/0.14.2-porting.md` there). The parity record now acknowledges the Python reference `1c4d9d53a07d` (Python main `4c1bf61`); earlier digests stay listed. Of the six changes, three were needed (1, 4, 6), two were already here and are now pinned by tests (2, 5), and one does not apply (3).
+
+- **`Detail` reads `message`** (1). `ThalovantApiException.Detail` is the body's `detail` string, else the `detail` string inside an object `detail`, else the body's `message`, else the `message` inside an object `detail`; each a string with a non-whitespace character. The intercom refusals (`urgent_scope_required`, `intercom_urgent_busy`, ...) carry their sentence in `message`, so `Detail` was null for them. A `detail` sentence still wins. `ErrorCode` and the exception subtype choice are unchanged (a 403 is still an authentication error only for a `detail` of `Insufficient scopes`).
+- **`Fields`** (2) already read the list at the top first, and an empty one already won over the list inside `detail`. Now pinned by the re-vendored `Fixtures/api-error-vectors.json` (byte for byte: eight new cases, `fields` in every expectation) and by tests; `ApiErrorVectorTests` records `fields`.
+- **Intercom routes** (3) do not apply: this SDK has no intercom route (`intercom` is not-applicable in `contracts/sdk-parity.json`), so there is no error body to scrub of `input` and `ctx`. `Parity0142Tests.ThisSdkHasNoIntercomRouteToScrub` fails the day a route is added, so the scrub has to come with it.
+- **An unreachable API keeps no transport error** (4). `ThalovantApiUnreachableException` no longer carries the `HttpRequestException` as its `InnerException` (the control plane and the browser sign-in exchange): it can hold the request, and an announcement's text is in its body. The message still names the reason. New constructor `ThalovantApiUnreachableException(string message)`; the old `(string, Exception)` one stays for callers that build the exception themselves. **Visible change:** code that reads `error.InnerException` of this exception now gets null.
+- **Native sign-in compares the port** (5): `CodeFrom` already matched scheme, host and path; it now also requires the same port (the scheme's default when none is written, so `:443` spelled out or left out is the same).
+- **`ToJsonObject()` without secrets keeps the host as written** (6). `HubEndpoints.RedactedCredentials` cuts only `user:password@` from the authority, as Python's `_redact_credentials` does. A value `Uri` could not parse (`https://user:pw@host:99999`, `https://user:pw@:8443`, `https://user:pw@[::1/x`) was returned **with the password**; a scheme-less `//user:pw@host` was never cut. Both are cut now, in `selectedEndpoint`, `default_master`, the data-plane endpoints and every URL string of the raw `hub` and `client` records. **Visible change:** a redacted URL keeps its spelling, so a trailing slash is no longer removed (`wss://host/` stays `wss://host/`). The query string is not redacted, as in Python. `ToJsonObject(includeSecrets: true)` is unchanged.
+- Evidence: `tests/Thalovant.Sdk.Tests/Parity0142Tests.cs`, `ApiErrorVectorTests.cs`.
+
 ## 0.11.3
 
 The error model and the sign-in account on par with the Python reference. Found by the parity audit of 2026-12-14 (Python digest `e1c20e173380`). Every shared capability already passed the gate; these parts sit beside the shared vectors.

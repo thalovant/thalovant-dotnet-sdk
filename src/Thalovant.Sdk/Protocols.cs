@@ -433,11 +433,12 @@ namespace Thalovant
         }
 
         /// <summary>
-        /// The authority of a URL with a scheme (<c>https://user:pw@host</c>) or
-        /// of a scheme-less network-path reference (<c>//user:pw@host</c>).
+        /// The authority of a URL with a scheme (<c>https://user:pw@host</c>, also with one slash or
+        /// backslashes and leading whitespace, as lenient parsers read it) or of a scheme-less
+        /// network-path reference (<c>//user:pw@host</c>).
         /// </summary>
         private static readonly System.Text.RegularExpressions.Regex UrlAuthority = new(
-            @"^((?:[A-Za-z][A-Za-z0-9+.\-]*:)?//)([^/?#]*)",
+            @"^([ \t\r\n]*(?:[A-Za-z][A-Za-z0-9+.\-]*:[/\\]+|//))([^/\\?#]*)",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
         /// <summary>
@@ -458,17 +459,31 @@ namespace Thalovant
         internal static string RedactedCredentials(string value)
         {
             var match = UrlAuthority.Match(value);
-            if (!match.Success)
+            if (match.Success)
+            {
+                var authority = match.Groups[2].Value;
+                var at = authority.LastIndexOf('@');
+                if (at >= 0)
+                {
+                    return match.Groups[1].Value + authority.Substring(at + 1) + value.Substring(match.Length);
+                }
+            }
+            return RedactedParsedCredentials(value);
+        }
+
+        /// <summary>
+        /// The spellings the fast path does not read but <see cref="Uri"/> accepts (for example
+        /// <c>https:/user:pw@host</c> or backslashes): when the parser finds userinfo, the URL is
+        /// returned as the parser writes it without it; anything else is returned as given.
+        /// </summary>
+        private static string RedactedParsedCredentials(string value)
+        {
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.UserInfo))
             {
                 return value;
             }
-            var authority = match.Groups[2].Value;
-            var at = authority.LastIndexOf('@');
-            if (at < 0)
-            {
-                return value;
-            }
-            return match.Groups[1].Value + authority.Substring(at + 1) + value.Substring(match.Length);
+            var builder = new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty };
+            return builder.Uri.ToString();
         }
     }
 }

@@ -87,6 +87,7 @@ public sealed class ApiErrorVectorTests {
             ["status"] = error.StatusCode,
             ["code"] = error.ErrorCode,
             ["detail"] = error.Detail,
+            ["fields"] = new JsonArray(error.Fields.Select(name => (JsonNode?)JsonValue.Create(name)).ToArray()),
             ["problem"] = error.Problem,
         };
         // Recorded before the assert: the record is what this SDK produced,

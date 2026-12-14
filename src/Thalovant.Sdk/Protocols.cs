@@ -432,15 +432,43 @@ namespace Thalovant
             return value.TrimEnd('/');
         }
 
-        /// <summary>Removes embedded user-info credentials from an endpoint URL.</summary>
+        /// <summary>
+        /// The authority of a URL with a scheme (<c>https://user:pw@host</c>) or
+        /// of a scheme-less network-path reference (<c>//user:pw@host</c>).
+        /// </summary>
+        private static readonly System.Text.RegularExpressions.Regex UrlAuthority = new(
+            @"^((?:[A-Za-z][A-Za-z0-9+.\-]*:)?//)([^/?#]*)",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// <paramref name="value"/> without the <c>user:password@</c> of its
+        /// authority, and nothing else.
+        /// </summary>
+        /// <remarks>
+        /// Only the userinfo (everything up to the last <c>@</c> of the
+        /// authority) is cut, so the host is kept as written: an IPv6 address
+        /// keeps its brackets, a port that is no number or an empty host does
+        /// not make the value unparseable (and so unredacted), a scheme-less
+        /// <c>//user:pw@host</c> loses its userinfo too, and <c>wss://host</c>
+        /// does not gain a trailing slash. The query and the fragment are kept
+        /// as written. A value with no userinfo, or that is no URL, is returned
+        /// exactly as given. Matches thalovant-python-sdk 0.14.2's
+        /// <c>_redact_credentials</c>.
+        /// </remarks>
         internal static string RedactedCredentials(string value)
         {
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.UserInfo))
+            var match = UrlAuthority.Match(value);
+            if (!match.Success)
             {
                 return value;
             }
-            var builder = new UriBuilder(uri) { UserName = "", Password = "" };
-            return TrimTrailingSlashes(builder.Uri.ToString());
+            var authority = match.Groups[2].Value;
+            var at = authority.LastIndexOf('@');
+            if (at < 0)
+            {
+                return value;
+            }
+            return match.Groups[1].Value + authority.Substring(at + 1) + value.Substring(match.Length);
         }
     }
 }

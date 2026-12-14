@@ -214,6 +214,9 @@ namespace Thalovant
             if (!Uri.TryCreate(expected, UriKind.Absolute, out var b)) return false;
             return string.Equals(a.Scheme, b.Scheme, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase)
+                // The port the scheme defaults to when none is written, so
+                // :443 spelled out and left out are the same, and :8443 is not.
+                && a.Port == b.Port
                 && a.AbsolutePath.TrimEnd('/') == b.AbsolutePath.TrimEnd('/');
         }
 

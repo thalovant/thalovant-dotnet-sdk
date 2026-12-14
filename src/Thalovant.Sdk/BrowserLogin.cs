@@ -1204,7 +1204,7 @@ namespace Thalovant
             if (error is ThalovantApiUnreachableException)
             {
                 // Still "the API was out of reach", without the transport's exception.
-                return new ThalovantApiUnreachableException(message, null!);
+                return new ThalovantApiUnreachableException(message);
             }
             return new ThalovantApiException(message, errorCode: error.ErrorCode);
         }
@@ -1237,7 +1237,7 @@ namespace Thalovant
             }
             catch (HttpRequestException exception)
             {
-                throw new ThalovantApiUnreachableException($"Thalovant API request failed: {exception.Message}", exception);
+                throw new ThalovantApiUnreachableException($"Thalovant API request failed: {exception.Message}");
             }
             using (response)
             {

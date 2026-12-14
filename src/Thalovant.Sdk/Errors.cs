@@ -74,7 +74,10 @@ namespace Thalovant
         /// collapsed or shortened, unlike the message -- or null. It is the
         /// body's <c>detail</c> when that is a string with a non-whitespace
         /// character; otherwise, when <c>detail</c> is itself an object, that
-        /// object's <c>detail</c> under the same rule.
+        /// object's <c>detail</c> under the same rule; otherwise the body's
+        /// <c>message</c>, then the <c>message</c> inside an object <c>detail</c>
+        /// (the intercom refusals carry their sentence in <c>message</c>). A
+        /// <c>detail</c> sentence always wins over a <c>message</c>.
         /// </summary>
         public string? Detail { get; }
 
@@ -131,7 +134,7 @@ namespace Thalovant
             Body = body;
             _problem = problem;
             ErrorCode = errorCode ?? ProblemText(problem, "code");
-            Detail = ProblemText(problem, "detail");
+            Detail = SentenceIn(problem);
             RetryAfter = RetryAfterIn(problem);
             Fields = FieldNamesIn(problem);
         }
@@ -293,6 +296,16 @@ namespace Thalovant
         }
 
         /// <summary>
+        /// The API's own sentence: the body's <c>detail</c> string, else the
+        /// <c>detail</c> string inside an object <c>detail</c>, else the body's
+        /// <c>message</c>, else the <c>message</c> inside an object
+        /// <c>detail</c>; each a string with a non-whitespace character, exactly
+        /// as sent.
+        /// </summary>
+        internal static string? SentenceIn(JsonObject? problem) =>
+            ProblemText(problem, "detail") ?? ProblemText(problem, "message");
+
+        /// <summary>
         /// A member of an error body that is a string with a non-whitespace
         /// character, exactly as sent; otherwise the same member of a
         /// <c>detail</c> that is itself an object; otherwise null.
@@ -386,8 +399,19 @@ namespace Thalovant
     /// </remarks>
     public sealed class ThalovantApiUnreachableException : ThalovantApiException
     {
-        public ThalovantApiUnreachableException(string message, Exception innerException)
-            : base(message, innerException)
+        /// <summary>
+        /// An API that never answered, with no transport error attached: the
+        /// <see cref="System.Net.Http.HttpRequestException"/> can hold the
+        /// request, and an announcement's text is in its body.
+        /// </summary>
+        public ThalovantApiUnreachableException(string message)
+            : base(message)
+        {
+        }
+
+        /// <summary>An API that never answered, with the error the caller chose to attach (the SDK itself attaches none).</summary>
+        public ThalovantApiUnreachableException(string message, Exception? innerException)
+            : base(message, innerException!)
         {
         }
     }

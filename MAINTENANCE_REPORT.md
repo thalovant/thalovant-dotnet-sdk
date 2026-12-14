@@ -1,5 +1,13 @@
 # Maintenance Report
 
+## 2026-12-14: port of Python 0.14.2 parity changes (0.11.4)
+
+Brief: acknowledge the newest Python reference, `1c4d9d53a07d` (Python `origin/main` `4c1bf61`; `docs/0.14.2-porting.md` plus #124 and #126), as thalovant-node-sdk#123 did. Needed: (1) `Detail` falls back to `message` (`Errors.cs` `SentenceIn`), (4) an unreachable API keeps no `InnerException` (`ControlPlane.cs`, `BrowserLogin.cs`, new `ThalovantApiUnreachableException(string)`), (5) `NativeSignIn.CodeFrom` compares the port, (6) `HubEndpoints.RedactedCredentials` cuts only `user:password@`, host as written, unparseable and scheme-less values included (`Protocols.cs`). Already there, now tested: (2) `Fields` (a top list wins even when empty); the shared `api-error-vectors.json` is re-vendored byte for byte and `ApiErrorVectorTests` records `fields`. Not applicable: (3) intercom, as there is no intercom route (`intercom` is not-applicable). Version 0.11.4; `contracts/sdk-parity.json` (digest, new hashes, `Parity0142Tests.cs` as evidence), `contracts/conformance-results.json` (regenerated), CHANGELOG, QUICK_FACTS, FAQ and AUDIT updated.
+
+Verification: `dotnet test tests/Thalovant.Sdk.Tests -f net9.0`: 1005 passed, 0 failed (full suite, once). `dotnet build -c Release` of the library (net8.0 and netstandard2.1): 0 warnings, 0 errors. Tested on net9.0 only: this laptop has only the .NET 9 runtime and no .NET 8 (nothing was installed); the net8.0 test target compiles and CI runs it. `check-sdk-parity.py --consumer thalovant-dotnet-sdk` from a Python `4c1bf61` checkout: verified. Not run on Windows or against a live API. Nothing packed, tagged or published.
+
+Transparency Report: AI model Claude Sonnet 5.5. Actions: read the Python porting notes and the Node PR, checked each of the six items against the code, wrote the four code changes, `Parity0142Tests.cs`, the vendored vectors, the parity record and the docs. Oversight: none yet; PR review pending, not merged.
+
 ## 2026-12-14: CodeRabbit review of PR 61: an unreadable 429 is still a rate limit
 
 Changed: `src/Thalovant.Sdk/BrowserLogin.cs` `BrowserSignIn.Failure` returns `ThalovantRateLimitedException` for a 429 whose body cannot be read (its `InvalidOperationException` fallback built the base `ThalovantApiException`), keeping the header wait; `SUGGESTIONS.md` says `ai_disclosure` is readable today through `DeviceLoginResult.Raw` and only typed access is missing. Why: CodeRabbit traced `{"\uD800":1}` on a 429 from `/v1/auth/native/config` to the base type, against the CHANGELOG, README and FAQ promise that every 429 is the subtype. Test: `BrowserLoginTests.ARateLimitWhoseNamesCannotBeReadIsStillARateLimit`. `contracts/sdk-parity.json` carries the new hashes of both files.

@@ -7,7 +7,8 @@ The error model and the sign-in account on par with the Python reference. Found 
 - **`ThalovantApiException.Fields`** (new): the names a refusal is about, read from the problem's `fields` list at its top or inside an object `detail`. Names only, never values. Empty when the body names none.
 - **`ThalovantRateLimitedException`** (new), a `ThalovantApiException`: every HTTP 429. `RetryAfter` is the problem's `retry_after_seconds`, else `Retry-After`, else `RateLimit-Reset`, and null when the answer named no wait. A `catch (ThalovantApiException)`, or a test of `StatusCode == 429`, still catches it. Code that compares the exact type (`error.GetType() == typeof(ThalovantApiException)`, or xUnit's `Assert.ThrowsAsync<ThalovantApiException>`) no longer matches a 429.
 - **`ThalovantControlPlane.GetProfileAsync`** (new): `GET /v1/users/profile`. Returns the account inside the API's `data` (`id`, `email`, `display_name`, `role`, `plan`, `scopes` ...), or the whole answer when there is no `data` object. It works with an API token.
-- Evidence: `tests/Thalovant.Sdk.Tests/ApiErrorModelTests.cs`.
+- A 429 whose body cannot be read (a property name System.Text.Json cannot decode) on a browser sign-in request is a `ThalovantRateLimitedException` too, not the base type (`BrowserSignIn.Failure`).
+- Evidence: `tests/Thalovant.Sdk.Tests/ApiErrorModelTests.cs`, `BrowserLoginTests.ARateLimitWhoseNamesCannotBeReadIsStillARateLimit`.
 
 ## 0.11.2
 

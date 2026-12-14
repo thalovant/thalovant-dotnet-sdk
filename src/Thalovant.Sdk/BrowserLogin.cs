@@ -1080,7 +1080,8 @@ namespace Thalovant
 
         /// <summary>
         /// The error for a failure status, as <see cref="ApiError(int, string)"/>
-        /// builds it; for a body whose values cannot be read, the status alone.
+        /// builds it; for a body whose values cannot be read, the status alone
+        /// (a <see cref="ThalovantRateLimitedException"/> for a 429).
         /// </summary>
         internal static ThalovantApiException Failure(int statusCode, string body, TimeSpan? retryAfter, string? message = null)
         {
@@ -1093,7 +1094,14 @@ namespace Thalovant
             }
             catch (InvalidOperationException)
             {
-                return new ThalovantApiException(message ?? FormatRequestFailed(statusCode, null), statusCode).WithRetryAfterHeader(retryAfter);
+                // The body cannot be read (a property name System.Text.Json
+                // cannot decode), so the status alone says which error it is:
+                // a 429 is still a ThalovantRateLimitedException.
+                var text = message ?? FormatRequestFailed(statusCode, null);
+                var fallback = statusCode == 429
+                    ? new ThalovantRateLimitedException(text, statusCode)
+                    : new ThalovantApiException(text, statusCode);
+                return fallback.WithRetryAfterHeader(retryAfter);
             }
         }
 

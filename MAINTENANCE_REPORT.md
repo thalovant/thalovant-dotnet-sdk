@@ -1,5 +1,13 @@
 # Maintenance Report
 
+## 2026-12-14: CodeRabbit review of PR 61: an unreadable 429 is still a rate limit
+
+Changed: `src/Thalovant.Sdk/BrowserLogin.cs` `BrowserSignIn.Failure` returns `ThalovantRateLimitedException` for a 429 whose body cannot be read (its `InvalidOperationException` fallback built the base `ThalovantApiException`), keeping the header wait; `SUGGESTIONS.md` says `ai_disclosure` is readable today through `DeviceLoginResult.Raw` and only typed access is missing. Why: CodeRabbit traced `{"\uD800":1}` on a 429 from `/v1/auth/native/config` to the base type, against the CHANGELOG, README and FAQ promise that every 429 is the subtype. Test: `BrowserLoginTests.ARateLimitWhoseNamesCannotBeReadIsStillARateLimit`. `contracts/sdk-parity.json` carries the new hashes of both files.
+
+Verification: `dotnet test tests/Thalovant.Sdk.Tests`: net9.0 979 passed, 0 failed. The net8.0 target did not run here (no .NET 8 runtime on this machine); CI runs it.
+
+Transparency Report: AI model Claude Opus 5.5. Actions: checked both CodeRabbit findings against the code, changed the fallback, added the test, corrected the suggestion and refreshed the parity hashes. Oversight: none yet; PR review pending.
+
 ## 2026-12-14: parity audit; `Fields`, `ThalovantRateLimitedException`, `GetProfileAsync` (0.11.3)
 
 Audited against the Python reference (`origin/main` `2d5a1bc`, digest `e1c20e173380`), the Rust SDK (`40ef4fa`) and thalovant-api (`8b37b8c`). The local clone was at 0.8.4 (2026-09-21) and GitHub at 0.11.2, so the clone was the gap. The parity gate verified every capability. `chat-apps`, `intercom` and `link-carriers` stay not applicable, as recorded. Changed: `Errors.cs` (`ThalovantApiException.Fields`; `ThalovantRateLimitedException` for every 429, built in `FromResponse`), `ControlPlane.cs` (`GetProfileAsync`), the csproj version (0.11.3), `ApiErrorModelTests.cs` (11 tests, made-up accented names), and `contracts/sdk-parity.json` (new hashes for `Errors.cs` and `ControlPlane.cs`; the new tests as evidence for `api-errors` and `control`). README, QUICK_FACTS, FAQ, AUDIT, SUGGESTIONS and CHANGELOG are updated. The `docs.thalovant.com` .NET page is not. Nothing was packed, tagged or published.

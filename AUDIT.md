@@ -2,6 +2,10 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2026-12-14: fixed in 0.11.3 (CodeRabbit, PR 61), an unreadable 429 was the base type
+
+`BrowserSignIn.Failure` (`src/Thalovant.Sdk/BrowserLogin.cs`) caught the `InvalidOperationException` of a body whose property names System.Text.Json cannot decode and built a plain `ThalovantApiException`, so a 429 like that skipped `ThalovantRateLimitedException`. It now picks the subtype for a 429 and keeps the header wait. Test: `BrowserLoginTests.ARateLimitWhoseNamesCannotBeReadIsStillARateLimit`.
+
 ## 2026-12-14: fixed in 0.11.3, the error model lacked `fields` and a 429 kind
 
 The parity audit (Python `origin/main` `2d5a1bc`, digest `e1c20e173380`; report `SmartGic/audit/SDK_PARITY_2026-12-14.md`) passed the gate for every capability. Beside the shared vectors, `ThalovantApiException` (`src/Thalovant.Sdk/Errors.cs`) had no `Fields`, which Python, Rust, Node and Go all read. A 429 also arrived as a plain `ThalovantApiException`, where the others have a rate-limited kind. `ThalovantControlPlane` had no `GetProfileAsync` (Python `get_profile`). All three are added, with tests in `tests/Thalovant.Sdk.Tests/ApiErrorModelTests.cs`.

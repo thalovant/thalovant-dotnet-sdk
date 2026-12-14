@@ -8,7 +8,7 @@
 
 ## `ai_disclosure`, notifications and fleet devices
 
-- **Problem:** the API sends `ai_disclosure` on sign-in token answers (contract 14) and has `/v1/notifications` and `/v1/fleet/devices`. No SDK covers them, the reference included (2026-12-14 audit).
+- **Problem:** the API sends `ai_disclosure` on sign-in token answers (contract 14) and has `/v1/notifications` and `/v1/fleet/devices`. No SDK has typed access to them, the reference included (2026-12-14 audit). A caller can already read the disclosure from the token answer this SDK keeps, `DeviceLoginResult.Raw["ai_disclosure"]`; only a typed property is missing.
 - **Proposal:** port them after the Python reference adds them with vectors. `ai_disclosure` comes first.
 - **Impact:** medium for apps that must show the disclosure.
 

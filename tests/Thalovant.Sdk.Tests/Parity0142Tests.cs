@@ -146,6 +146,18 @@ public sealed class Parity0142Tests {
         Assert.Contains("host.example", shown);
     }
 
+    // The copy without tabs and newlines only locates the credentials, and a backslash ends the
+    // authority of a special scheme only.
+    [Theory]
+    [InlineData("ht\ttps://zoe:pw@host.example/a\nb", "ht\ttps://host.example/a\nb")]
+    [InlineData("https://zoe:\tpw@host.example/a\nb", "https://host.example/a\nb")]
+    [InlineData("https://zoe:pw@host.example\\path@x", "https://host.example\\path@x")]
+    [InlineData("mqtt://zoe:pw\\@host.example/x", "mqtt://host.example/x")]
+    [InlineData("mqtts://zoe:pw\\@host.example", "mqtts://host.example")]
+    public void TheCutIsMadeInTheOriginalTextAndTheAuthorityEndsByScheme(string given, string expected) {
+        Assert.Equal(expected, HubEndpoints.RedactedCredentials(given));
+    }
+
     [Fact]
     public void TheRedactedFormCutsUserinfoFromEveryUrlStringIncludingOnesThatDoNotParse() {
         var identity = new ThalovantIdentity((JsonObject)JsonNode.Parse("""

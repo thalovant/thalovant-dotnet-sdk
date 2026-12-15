@@ -2,6 +2,10 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2026-12-14: fixed in 0.11.5, a password left in `mqtt://user:pw\@host`, and a rewritten path
+
+`UrlAuthority` (`src/Thalovant.Sdk/Protocols.cs`) stopped every authority at a backslash, so for a non-special scheme the userinfo `user:pw\` was not seen and the password stayed; for a special scheme `https://user:pw@host\path@x` kept the stale rule. `TryUserinfoSpan` is scheme-aware and a tab/newline retry cuts from the original text (`Parity0142Tests`).
+
 ## 2026-12-14: fixed in 0.11.4 (Python 0.14.2), a URL that does not parse kept its password
 
 `HubEndpoints.RedactedCredentials` (`src/Thalovant.Sdk/Protocols.cs`) used `Uri.TryCreate` and returned the value as it was when that failed, so `https://user:pw@host:99999`, `https://user:pw@:8443` and `https://user:pw@[::1/x` kept `user:pw@` in `ToJsonObject()` (`selectedEndpoint`, `default_master`, the data-plane endpoints and every URL string of the raw `hub` and `client` records), and a scheme-less `//user:pw@host` was never cut. It now cuts only `user:password@` of the authority, as written. Tests: `Parity0142Tests.OnlyTheUserinfoIsCutAndTheHostIsKeptAsWritten`, `TheRedactedFormCutsUserinfoFromEveryUrlStringIncludingOnesThatDoNotParse`. The query string is not redacted, as in Python.

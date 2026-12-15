@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.5
+
+- **Redaction reads the authority by scheme.** A backslash ends the authority only for a special scheme (`http`, `https`, `ws`, `wss`, `ftp`, `file`, or none written), so `mqtt://user:pw\@host` is cut (the password stayed) and `https://user:pw@host\path@x` keeps its host. The copy without tabs and newlines only locates the credentials, and the cut is made in the original text, so a newline in the path and a tab in the scheme stay as written. Found by CodeRabbit on thalovant-rust-sdk #108.
+- This also carries the lenient-spelling fix written for #62 (leading whitespace, one slash, backslashes after the scheme, `System.Uri` as a last resort), which #62's squash merge did not include.
+
 ## 0.11.4
 
 Ports thalovant-python-sdk 0.14.2 and its follow-ups (#124, #126; `docs/0.14.2-porting.md` there). The parity record now acknowledges the Python reference `1c4d9d53a07d` (Python main `4c1bf61`); earlier digests stay listed. Of the six changes, three were needed (1, 4, 6), two were already here and are now pinned by tests (2, 5), and one does not apply (3).

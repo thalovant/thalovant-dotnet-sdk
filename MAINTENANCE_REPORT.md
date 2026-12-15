@@ -1,5 +1,13 @@
 # Maintenance Report
 
+## 2026-12-14 - Redaction by scheme, from the original text (0.11.5)
+
+CodeRabbit on thalovant-rust-sdk #108 found two gaps in the shared redaction approach; this SDK had both. `HubEndpoints.RedactedCredentials` (`src/Thalovant.Sdk/Protocols.cs`) now finds the userinfo with `TryUserinfoSpan` (a scheme-aware authority: a backslash is a boundary only for special schemes) and, for the retry without tabs and newlines, cuts from the original text. `System.Uri` stays as the last resort. The branch also carries the commit written for #62's CodeRabbit thread, which #62's squash merge missed (it was pushed after the merge). New theory in `tests/Thalovant.Sdk.Tests/Parity0142Tests.cs`. `contracts/sdk-parity.json` carries the new hashes.
+
+Verification: `dotnet test` on net9.0 passes (1015 tests); `check-sdk-parity.py --consumer thalovant-dotnet-sdk` verifies.
+
+Transparency Report: AI model Claude Sonnet 5.5; actions: wrote the change and its tests, updated the parity file and docs; oversight: PR review and CI.
+
 ## 2026-12-14 - Redaction reads the spellings lenient parsers accept (CodeRabbit on #62)
 
 CodeRabbit on #62 (discussion_r4920088001): `HubEndpoints.UrlAuthority` anchored at index 0, so `" https://user:pw@host"`

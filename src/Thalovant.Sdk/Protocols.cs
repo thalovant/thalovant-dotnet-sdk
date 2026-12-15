@@ -433,13 +433,17 @@ namespace Thalovant
         }
 
         /// <summary>
-        /// The authority of a URL with a scheme (<c>https://user:pw@host</c>, also with one slash or
-        /// backslashes and leading whitespace, as lenient parsers read it) or of a scheme-less
-        /// network-path reference (<c>//user:pw@host</c>).
+        /// What precedes a URL's authority: after any leading whitespace,
+        /// <c>scheme:</c> and one or more slashes or backslashes, or <c>//</c>
+        /// with no scheme.
         /// </summary>
-        private static readonly System.Text.RegularExpressions.Regex UrlAuthority = new(
-            @"^([ \t\r\n]*(?:[A-Za-z][A-Za-z0-9+.\-]*:[/\\]+|//))([^/\\?#]*)",
+        private static readonly System.Text.RegularExpressions.Regex UrlPrefix = new(
+            @"^[ \t\r\n]*(?:([A-Za-z][A-Za-z0-9+.\-]*):[/\\]+|//)",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>Schemes whose authority a backslash ends, as the URL standard has it.</summary>
+        private static readonly System.Collections.Generic.HashSet<string> SpecialSchemes =
+            new(System.StringComparer.OrdinalIgnoreCase) { "http", "https", "ws", "wss", "ftp", "file" };
 
         /// <summary>
         /// <paramref name="value"/> without the <c>user:password@</c> of its
@@ -451,24 +455,80 @@ namespace Thalovant
         /// keeps its brackets, a port that is no number or an empty host does
         /// not make the value unparseable (and so unredacted), a scheme-less
         /// <c>//user:pw@host</c> loses its userinfo too, and <c>wss://host</c>
-        /// does not gain a trailing slash. The query and the fragment are kept
-        /// as written. A value with no userinfo, or that is no URL, is returned
-        /// exactly as given. Matches thalovant-python-sdk 0.14.2's
+        /// does not gain a trailing slash. A backslash ends the authority only
+        /// for a special scheme (<c>http</c>, <c>https</c>, <c>ws</c>,
+        /// <c>wss</c>, <c>ftp</c>, <c>file</c>, or none written); for any other
+        /// (<c>mqtt://user:pw\@host</c>) it is part of the userinfo. A copy
+        /// without tabs and newlines is read too, as the URL parsers drop them;
+        /// it only locates the credentials, and the cut is made in the original
+        /// text, so the rest stays as written. The query and the fragment are
+        /// kept as written. A value with no userinfo, or that is no URL, is
+        /// returned exactly as given. Matches thalovant-python-sdk 0.14.2's
         /// <c>_redact_credentials</c>.
         /// </remarks>
         internal static string RedactedCredentials(string value)
         {
-            var match = UrlAuthority.Match(value);
-            if (match.Success)
+            if (TryUserinfoSpan(value, out var from, out var to))
             {
-                var authority = match.Groups[2].Value;
-                var at = authority.LastIndexOf('@');
-                if (at >= 0)
+                return value.Remove(from, to - from);
+            }
+            if (value.IndexOfAny(new[] { '\t', '\n', '\r' }) >= 0)
+            {
+                var squeezed = new System.Text.StringBuilder(value.Length);
+                var origin = new System.Collections.Generic.List<int>(value.Length + 1);
+                for (var at = 0; at < value.Length; at++)
                 {
-                    return match.Groups[1].Value + authority.Substring(at + 1) + value.Substring(match.Length);
+                    var c = value[at];
+                    if (c == '\t' || c == '\n' || c == '\r')
+                    {
+                        continue;
+                    }
+                    squeezed.Append(c);
+                    origin.Add(at);
+                }
+                origin.Add(value.Length);
+                if (TryUserinfoSpan(squeezed.ToString(), out from, out to))
+                {
+                    return value.Remove(origin[from], origin[to] - origin[from]);
                 }
             }
             return RedactedParsedCredentials(value);
+        }
+
+        /// <summary>
+        /// The span of the <c>user:password@</c> of <paramref name="value"/>'s authority, from the
+        /// authority's start to just after its last <c>@</c>. <c>/</c>, <c>?</c> and <c>#</c> end the
+        /// authority for every scheme, a backslash only for a special one.
+        /// </summary>
+        private static bool TryUserinfoSpan(string value, out int from, out int to)
+        {
+            from = to = 0;
+            var prefix = UrlPrefix.Match(value);
+            if (!prefix.Success)
+            {
+                return false;
+            }
+            var scheme = prefix.Groups[1];
+            var special = !scheme.Success || SpecialSchemes.Contains(scheme.Value);
+            var start = prefix.Length;
+            var end = start;
+            while (end < value.Length)
+            {
+                var c = value[end];
+                if (c == '/' || c == '?' || c == '#' || (special && c == '\\'))
+                {
+                    break;
+                }
+                end++;
+            }
+            var at = value.Substring(start, end - start).LastIndexOf('@');
+            if (at < 0)
+            {
+                return false;
+            }
+            from = start;
+            to = start + at + 1;
+            return true;
         }
 
         /// <summary>

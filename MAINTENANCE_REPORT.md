@@ -1,5 +1,30 @@
 # Maintenance Report
 
+## 2026-12-14 - Redaction by scheme, from the original text (0.11.5)
+
+CodeRabbit on thalovant-rust-sdk #108 found two gaps in the shared redaction approach; this SDK had both. `HubEndpoints.RedactedCredentials` (`src/Thalovant.Sdk/Protocols.cs`) now finds the userinfo with `TryUserinfoSpan` (a scheme-aware authority: a backslash is a boundary only for special schemes) and, for the retry without tabs and newlines, cuts from the original text. `System.Uri` stays as the last resort. The branch also carries the commit written for #62's CodeRabbit thread, which #62's squash merge missed (it was pushed after the merge). New theory in `tests/Thalovant.Sdk.Tests/Parity0142Tests.cs`. `contracts/sdk-parity.json` carries the new hashes.
+
+Verification: `dotnet test` on net9.0 passes (1015 tests); `check-sdk-parity.py --consumer thalovant-dotnet-sdk` verifies.
+
+Transparency Report: AI model Claude Sonnet 5.5; actions: wrote the change and its tests, updated the parity file and docs; oversight: PR review and CI.
+
+## 2026-12-14 - Redaction reads the spellings lenient parsers accept (CodeRabbit on #62)
+
+CodeRabbit on #62 (discussion_r4920088001): `HubEndpoints.UrlAuthority` anchored at index 0, so `" https://user:pw@host"`
+(leading whitespace, which `System.Uri` ignores) kept its password in default identity serialization. The pattern now
+allows leading whitespace and one slash or backslashes after the scheme (`https:/user:pw@host`, `https:\\user:pw@host`);
+when it finds no userinfo, `System.Uri` is asked as a last resort. The same class of gap was found in the Node SDK.
+
+Verification: `dotnet test -f net9.0`: the new theory covers leading space and tab, one slash, backslashes and an
+upper-case scheme; the whole suite passes on net9.0 (no .NET 8 runtime on the laptop; CI runs net8.0).
+
+### Transparency Report
+
+- **AI Model**: Claude Opus 5.5 (`claude-opus-5-5`) in Claude Code.
+- **Actions Taken**: widened the authority pattern, added the `Uri` fallback and the tests, after the porting agent
+  stopped at its usage limit.
+- **Oversight**: the owner asked to fix CodeRabbit findings; verified against the code before the fix.
+
 ## 2026-12-14: port of Python 0.14.2 parity changes (0.11.4)
 
 Brief: acknowledge the newest Python reference, `1c4d9d53a07d` (Python `origin/main` `4c1bf61`; `docs/0.14.2-porting.md` plus #124 and #126), as thalovant-node-sdk#123 did. Needed: (1) `Detail` falls back to `message` (`Errors.cs` `SentenceIn`), (4) an unreachable API keeps no `InnerException` (`ControlPlane.cs`, `BrowserLogin.cs`, new `ThalovantApiUnreachableException(string)`), (5) `NativeSignIn.CodeFrom` compares the port, (6) `HubEndpoints.RedactedCredentials` cuts only `user:password@`, host as written, unparseable and scheme-less values included (`Protocols.cs`). Already there, now tested: (2) `Fields` (a top list wins even when empty); the shared `api-error-vectors.json` is re-vendored byte for byte and `ApiErrorVectorTests` records `fields`. Not applicable: (3) intercom, as there is no intercom route (`intercom` is not-applicable). Version 0.11.4; `contracts/sdk-parity.json` (digest, new hashes, `Parity0142Tests.cs` as evidence), `contracts/conformance-results.json` (regenerated), CHANGELOG, QUICK_FACTS, FAQ and AUDIT updated.

@@ -12,7 +12,7 @@
         "tests/Thalovant.Sdk.Tests/ApiErrorVectorTests.cs": "180785d706a1d6596605d25683fdb3bbe59900f3fb6ded9528ad7d6dc946727a",
         "tests/Thalovant.Sdk.Tests/ConformanceRecord.cs": "1b478cc4d8a1eca5ce5776acdf09e3f095e346011a7c8e0f1dc764bd3aa4cdbb",
         "tests/Thalovant.Sdk.Tests/Fixtures/api-error-vectors.json": "629d6bddd62ead8c6b50587c93336821643cb26bdd07f7cbf6614d8ed10c0c6d",
-        "tests/Thalovant.Sdk.Tests/Parity0142Tests.cs": "803cd8eb005c09c212b24360ee496fab0ed1bea47679904139ddc3802b36e7cc"
+        "tests/Thalovant.Sdk.Tests/Parity0142Tests.cs": "83753aef18343ca22dd1750dad7c8650415393364e45435d537a2ce55dd77847"
       },
       "vectors": {
         "api-error-vectors.json": "tests/Thalovant.Sdk.Tests/Fixtures/api-error-vectors.json"
@@ -53,7 +53,7 @@
         "tests/Thalovant.Sdk.Tests/ConformanceRecord.cs": "1b478cc4d8a1eca5ce5776acdf09e3f095e346011a7c8e0f1dc764bd3aa4cdbb",
         "tests/Thalovant.Sdk.Tests/Fixtures/browser-login-vectors.json": "b0c73f808c4f26328c27dd4d04eebfbbc3e7c0c81b8d63a666f63737d0259e73",
         "tests/Thalovant.Sdk.Tests/LoopbackApi.cs": "507fe9bbcba84463a2f801b7ae1fdfae0cc5cf18d601f4ae09eb59e4960323b3",
-        "tests/Thalovant.Sdk.Tests/Parity0142Tests.cs": "803cd8eb005c09c212b24360ee496fab0ed1bea47679904139ddc3802b36e7cc"
+        "tests/Thalovant.Sdk.Tests/Parity0142Tests.cs": "83753aef18343ca22dd1750dad7c8650415393364e45435d537a2ce55dd77847"
       },
       "vectors": {
         "browser-login-vectors.json": "tests/Thalovant.Sdk.Tests/Fixtures/browser-login-vectors.json"
@@ -201,7 +201,7 @@
       "implementation": {
         "src/Thalovant.Sdk/Identity.cs": "8f430686ce830bd90cfde19b539dda5c42e3b2fb4564663da29b6bd10b8a9440",
         "src/Thalovant.Sdk/NoiseStore.cs": "3f6e8dc9f58673c3e194d0bf543b2ff5f2ab6d6ca83fbdbf3f56460472c6e9a9",
-        "src/Thalovant.Sdk/Protocols.cs": "6ae05bf9d1776462cd08e7d294449a1d394c13a327c9b31e313ffee0ef19ee18",
+        "src/Thalovant.Sdk/Protocols.cs": "9052952cc4dcd11a77a2ded743223670692c54152e5b4a9f297cb451204841f9",
         "src/Thalovant.Sdk/Transport.cs": "d56c7265ae249ac4d2e22fd94111b77492064bc300693f089fa4ec9657d6f277"
       },
       "reason": "ThalovantIdentity (Identity.cs) parses and validates identity documents, and FromFile records the file on SourcePath. On .NET 8, a transport given no Noise store uses HiveMindFileNoiseStore.ForIdentity (NoiseStore.cs, Transport.cs): the identity's key lives in a noise folder beside its file, so every program reading one identity presents one key. The first time that folder is used it copies the key and hub pins from the old shared default (LocalApplicationData/Thalovant/noise) when that key has a pin for the hub being dialled, never moving them. An identity from anywhere else keeps the shared default, and so does one whose noise folder does not exist (or cannot be seen) and cannot be created; a noise folder that exists is kept even when it cannot be written, as in the reference. netstandard2.1 is unchanged. KeyFolderTests covers the folder, the copy, the refusal to copy a key that never met the hub or whose pin for it cannot be read, another hub's unreadable pin and an unlistable old folder not stopping the copy, a folder that already has a key, and the fallback. 0.9.5 reference (3f37b7453397): Python now reads a wss:// or ws:// default_master as the WSS endpoint when none is named; this SDK already did, case-insensitively, with the same precedence (explicit endpoint first, never for MQTT, protocols still gate the automatic choice, while an explicitly requested WSS transport uses the master as the reference does) and its identity tests cover it. No code change. Since 0.11.4 the redacted form (ToJsonObject() without secrets) cuts only user:password@ from every URL string, the host as written, including values that do not parse and a scheme-less //user:pw@host (HubEndpoints.RedactedCredentials, Parity0142Tests).",
@@ -209,7 +209,7 @@
       "tests": {
         "tests/Thalovant.Sdk.Tests/KeyFolderTests.cs": "487a95f0df40c2f98bd29db592b6a55d00ba96664983b06e19438c3179eac2dd",
         "tests/Thalovant.Sdk.Tests/ModelRoundTripTests.cs": "e95c35c9b6957626925426889a521060185eef9059bc4e5e53f4828b187408c4",
-        "tests/Thalovant.Sdk.Tests/Parity0142Tests.cs": "803cd8eb005c09c212b24360ee496fab0ed1bea47679904139ddc3802b36e7cc",
+        "tests/Thalovant.Sdk.Tests/Parity0142Tests.cs": "83753aef18343ca22dd1750dad7c8650415393364e45435d537a2ce55dd77847",
         "tests/Thalovant.Sdk.Tests/ProtocolSelectionTests.cs": "0aa0aa5cddb07743f9363ea71f88c6ea1c76affb305665ce2d93cfafb7654bd3"
       }
     },

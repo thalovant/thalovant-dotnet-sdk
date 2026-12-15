@@ -131,6 +131,33 @@ public sealed class Parity0142Tests {
         Assert.Equal(expected, HubEndpoints.RedactedCredentials(given));
     }
 
+    // Spellings System.Uri accepts though the fast path's authority pattern does not start there
+    // (CodeRabbit on #62): leading whitespace, one slash, backslashes, an upper-case scheme.
+    [Theory]
+    [InlineData(" https://zoe:sentinel-pw@host.example/x")]
+    [InlineData("\thttps://zoe:sentinel-pw@host.example/x")]
+    [InlineData("https:/zoe:sentinel-pw@host.example/x")]
+    [InlineData("https:\\\\zoe:sentinel-pw@host.example/x")]
+    [InlineData("HTTPS://zoe:sentinel-pw@host.example/x")]
+    public void ParserAcceptedSpellingsLoseTheirCredentialsToo(string given) {
+        var shown = HubEndpoints.RedactedCredentials(given);
+        Assert.DoesNotContain("sentinel-pw", shown);
+        Assert.DoesNotContain("zoe", shown);
+        Assert.Contains("host.example", shown);
+    }
+
+    // The copy without tabs and newlines only locates the credentials, and a backslash ends the
+    // authority of a special scheme only.
+    [Theory]
+    [InlineData("ht\ttps://zoe:pw@host.example/a\nb", "ht\ttps://host.example/a\nb")]
+    [InlineData("https://zoe:\tpw@host.example/a\nb", "https://host.example/a\nb")]
+    [InlineData("https://zoe:pw@host.example\\path@x", "https://host.example\\path@x")]
+    [InlineData("mqtt://zoe:pw\\@host.example/x", "mqtt://host.example/x")]
+    [InlineData("mqtts://zoe:pw\\@host.example", "mqtts://host.example")]
+    public void TheCutIsMadeInTheOriginalTextAndTheAuthorityEndsByScheme(string given, string expected) {
+        Assert.Equal(expected, HubEndpoints.RedactedCredentials(given));
+    }
+
     [Fact]
     public void TheRedactedFormCutsUserinfoFromEveryUrlStringIncludingOnesThatDoNotParse() {
         var identity = new ThalovantIdentity((JsonObject)JsonNode.Parse("""

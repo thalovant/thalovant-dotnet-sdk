@@ -117,6 +117,10 @@ public sealed class Parity0142Tests {
 
     [Theory]
     [InlineData("https://zoe:pw@host.example:99999/x", "https://host.example:99999/x")]
+    [InlineData("https:zoe:pw@host.example", "https:host.example")]
+    [InlineData("WSS:zoe:pw@host.example:8443/x?q=1", "WSS:host.example:8443/x?q=1")]
+    [InlineData("mqtt:zoe@example.com", "mqtt:zoe@example.com")]
+    [InlineData("https:host.example/a@b", "https:host.example/a@b")]
     [InlineData("https://zoe:pw@:8443", "https://:8443")]
     [InlineData("https://zoe:pw@[::1/x", "https://[::1/x")]
     [InlineData("https://zoe:pw@[::1]:8443/x?q=a@b#f", "https://[::1]:8443/x?q=a@b#f")]

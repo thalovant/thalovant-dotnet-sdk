@@ -434,11 +434,11 @@ namespace Thalovant
 
         /// <summary>
         /// What precedes a URL's authority: after any leading whitespace,
-        /// <c>scheme:</c> and one or more slashes or backslashes, or <c>//</c>
+        /// <c>scheme:</c> and slashes or backslashes (none needed for a special scheme), or <c>//</c>
         /// with no scheme.
         /// </summary>
         private static readonly System.Text.RegularExpressions.Regex UrlPrefix = new(
-            @"^[ \t\r\n]*(?:([A-Za-z][A-Za-z0-9+.\-]*):[/\\]+|//)",
+            @"^[ \t\r\n]*(?:([A-Za-z][A-Za-z0-9+.\-]*):[/\\]*|//)",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
         /// <summary>Schemes whose authority a backslash ends, as the URL standard has it.</summary>
@@ -510,6 +510,12 @@ namespace Thalovant
             }
             var scheme = prefix.Groups[1];
             var special = !scheme.Success || SpecialSchemes.Contains(scheme.Value);
+            // A special scheme needs no slash (https:user:pw@host is https://user:pw@host to a URL
+            // reader); any other scheme needs at least one slash or backslash.
+            if (!special && prefix.Value.EndsWith(':'))
+            {
+                return false;
+            }
             var start = prefix.Length;
             var end = start;
             while (end < value.Length)

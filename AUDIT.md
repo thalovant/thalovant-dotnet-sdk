@@ -2,6 +2,11 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+
+## 2026-12-15 - Open: userinfo kept in `https:user:pw@host`
+
+The URL redaction (`default_master`, endpoints) requires at least one slash or backslash after the scheme. A special scheme (`http`, `https`, `ws`, `wss`, `ftp`, `file`) needs none: URL parsers read `https:user:pw@host` as `https://user:pw@host`, so its password stays in the redacted output and in the identity's printed form. Found by CodeRabbit on this PR; the same gap is in thalovant-python-sdk 0.14.2, and the Node SDK covers the form. Not fixed here: a fix belongs in the Python reference first, then each port.
+
 ## 2026-12-14: fixed in 0.11.5, a password left in `mqtt://user:pw\@host`, and a rewritten path
 
 `UrlAuthority` (`src/Thalovant.Sdk/Protocols.cs`) stopped every authority at a backslash, so for a non-special scheme the userinfo `user:pw\` was not seen and the password stayed; for a special scheme `https://user:pw@host\path@x` kept the stale rule. `TryUserinfoSpan` is scheme-aware and a tab/newline retry cuts from the original text (`Parity0142Tests`).

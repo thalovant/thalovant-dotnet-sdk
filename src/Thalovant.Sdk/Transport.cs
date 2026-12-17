@@ -589,9 +589,9 @@ namespace Thalovant
         {
             if (!encrypt) throw new ThalovantConnectionException("Plaintext application messages are forbidden by HiveMind v3.");
             lock (_lock) {
-                var socket = _socket ?? throw new ThalovantConnectionException("HiveMind WSS is not connected.");
-                var session = _noiseSession ?? throw new ThalovantConnectionException("Noise handshake is incomplete.");
-                if (!_handshakeComplete) throw new ThalovantConnectionException("Noise handshake is incomplete.");
+                var socket = _socket ?? throw new ThalovantNotSentException("HiveMind WSS is not connected.");
+                var session = _noiseSession ?? throw new ThalovantNotSentException("Noise handshake is incomplete.");
+                if (!_handshakeComplete) throw new ThalovantNotSentException("Noise handshake is incomplete.");
                 return SendCapturedAsync(socket, session, message, cancellationToken);
             }
         }
@@ -606,8 +606,8 @@ namespace Thalovant
                     // Cancellation before admission does not consume a Noise nonce
                     // or own the current socket's failure path.
                     cancellationToken.ThrowIfCancellationRequested();
-                    RequireSocket(socket);
-                    if (!ReferenceEquals(session, _noiseSession)) throw new OperationCanceledException("Noise session was replaced.");
+                    if (!ReferenceEquals(socket, _socket)) throw new ThalovantNotSentCanceledException("Noise connection was replaced.");
+                    if (!ReferenceEquals(session, _noiseSession)) throw new ThalovantNotSentCanceledException("Noise session was replaced.");
                 }
             } catch { _sendLock.Release(); throw; }
 
@@ -626,8 +626,15 @@ namespace Thalovant
         private async Task RunOwnedSendAsync(WebSocket socket, NoiseSession session, HiveMessage message, TaskCompletionSource<Exception?> outcome)
         {
             var completed = false;
+            // Set just before the first frame is handed to the socket.
+            var began = false;
             void Complete(Exception? error)
             {
+                // A cancellation stays a cancellation: callers catch it as one.
+                if (!began && error is ThalovantConnectionException)
+                    error = new ThalovantNotSentException(error.Message);
+                else if (!began && error is OperationCanceledException)
+                    error = new ThalovantNotSentCanceledException(error.Message);
                 lock (_lock) {
                     if (completed) return;
                     completed = true;
@@ -651,6 +658,7 @@ namespace Thalovant
                     }
                     foreach (var frame in frames) {
                         lock (_lock) { RequireSocket(socket); physicalDeadline.Token.ThrowIfCancellationRequested(); }
+                        began = true;
                         await socket.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Binary, true, physicalDeadline.Token).ConfigureAwait(false);
                         lock (_lock) { RequireSocket(socket); }
                     }

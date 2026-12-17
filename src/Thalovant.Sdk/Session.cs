@@ -173,6 +173,8 @@ namespace Thalovant
         private readonly CancellationTokenSource _closing = new CancellationTokenSource();
         private ThalovantClient? _client, _retired;
         private bool _closed;
+        // The session has held a client since a question last waited a whole window for one in vain.
+        private volatile bool _linkProven;
         private Task? _warming;
         private double _retryAt, _retryWait;
         private bool _up;
@@ -297,6 +299,7 @@ namespace Thalovant
                     lock (_state) { if (_closed) throw new ObjectDisposedException(nameof(HubSession)); _client = fresh; }
                 }
                 lock (_state) { _retryAt = 0; _retryWait = Policy.RetrySeconds; }
+                _linkProven = true;
                 SetState(true);
                 return fresh;
             }
@@ -489,19 +492,68 @@ namespace Thalovant
             finally { _busy.Release(); }
         }
 
-        private async Task<T> CallAsync<T>(Func<ThalovantClient, Task<T>> call, CancellationToken cancellationToken)
+        /// <summary>
+        /// <see cref="EnsureAsync"/> for an ask: when the session has had a link
+        /// and cannot dial one now, keep trying for the question's window. The
+        /// retry ladder counts the whole wait as the one failure it began with.
+        /// </summary>
+        private async Task<ThalovantClient> EnsureForQuestionAsync(Func<TimeSpan> remaining, CancellationToken cancellationToken)
+        {
+            var proven = _linkProven;
+            Exception cause;
+            try
+            {
+                return await EnsureAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (proven && !IsClosed && QuestionWait.WorthWaitingFor(error))
+            {
+                cause = error;
+            }
+            double at, step;
+            lock (_state) { at = _retryAt; step = _retryWait; }
+            ThalovantClient? made = null;
+            try
+            {
+                await new QuestionWait(remaining()).UntilAsync(cause, () => IsClosed, () => _linkProven = false,
+                    async (_, token) => made = await EnsureAsync(token).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                lock (_state) { _retryAt = at; _retryWait = step; }
+                throw;
+            }
+            return made!;
+        }
+
+        private async Task<T> CallAsync<T>(Func<ThalovantClient, Task<T>> call, CancellationToken cancellationToken, Func<TimeSpan>? questionRemaining = null)
         {
             await _busy.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                if (_client != null && !Alive(_client)) await DropAsync().ConfigureAwait(false); var client = await EnsureAsync(cancellationToken).ConfigureAwait(false);
+                if (_client != null && !Alive(_client)) await DropAsync().ConfigureAwait(false);
+                var client = questionRemaining == null
+                    ? await EnsureAsync(cancellationToken).ConfigureAwait(false)
+                    : await EnsureForQuestionAsync(questionRemaining, cancellationToken).ConfigureAwait(false);
                 // A refusal, or a request handled with nothing to say: either one is
                 // the hub answering, which proves a live, authenticated session.
                 try { return await call(client).ConfigureAwait(false); } catch (ThalovantRuntimeException) { throw; } catch (ThalovantNoReplyException) { throw; } catch { await DropAsync().ConfigureAwait(false); throw; }
             }
             finally { _busy.Release(); }
         }
-        public Task<ThalovantReply> AskAsync(string text, TimeSpan? timeout = null, string lang = "en-us", JsonObject? context = null, string? sessionId = null, string? requestId = null, TimeSpan? replySettle = null, TimeSpan? emptyReplyWait = null, CancellationToken cancellationToken = default) => CallAsync(client => client.AskAsync(text, timeout, lang, context, sessionId, requestId, replySettle, emptyReplyWait, cancellationToken), cancellationToken);
+        public Task<ThalovantReply> AskAsync(string text, TimeSpan? timeout = null, string lang = "en-us", JsonObject? context = null, string? sessionId = null, string? requestId = null, TimeSpan? replySettle = null, TimeSpan? emptyReplyWait = null, CancellationToken cancellationToken = default)
+        {
+            var whole = timeout ?? TimeSpan.FromSeconds(12);
+            var clock = Stopwatch.StartNew();
+            TimeSpan Remaining() => whole - clock.Elapsed;
+            return CallAsync(client =>
+            {
+                // Time spent getting the link back is the question's own time.
+                var left = whole <= TimeSpan.Zero ? whole : Remaining();
+                if (whole > TimeSpan.Zero && left <= TimeSpan.Zero)
+                    throw new ThalovantTimeoutException("The link to the hub did not come back in time; the question was not sent.");
+                return client.AskAsync(text, left, lang, context, sessionId, requestId, replySettle, emptyReplyWait, cancellationToken);
+            }, cancellationToken, Remaining);
+        }
         public async Task EmitAsync(string eventType, JsonObject? data = null, JsonObject? context = null, CancellationToken cancellationToken = default) { await CallAsync(async client => { await client.EmitAsync(eventType, data, context, cancellationToken).ConfigureAwait(false); return true; }, cancellationToken).ConfigureAwait(false); }
 
         /// <summary>

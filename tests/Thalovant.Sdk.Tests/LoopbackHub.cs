@@ -36,8 +36,38 @@ internal sealed class LoopbackHub : IDisposable
     internal const string NodeId = "test-hub";
 
     private static readonly Dictionary<string, byte[]> Psks = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-    private readonly TcpListener _listener = new TcpListener(IPAddress.Loopback, 0);
-    private readonly CancellationTokenSource _stop = new CancellationTokenSource();
+    private TcpListener _listener = new TcpListener(IPAddress.Loopback, 0);
+    private CancellationTokenSource _stop = new CancellationTokenSource();
+    private readonly List<TcpClient> _clients = new List<TcpClient>();
+    private int _questions;
+
+    /// <summary>How many questions (recognizer_loop:utterance) clients have delivered.</summary>
+    internal int Questions => Volatile.Read(ref _questions);
+
+    /// <summary>When set, the hub answers each question with "done"; when false, it cuts the socket instead.</summary>
+    internal bool AnswersQuestions { get; set; } = true;
+
+    /// <summary>Stops listening and cuts every open socket, as a hub restart does.</summary>
+    internal void GoAway()
+    {
+        _stop.Cancel();
+        _listener.Stop();
+        lock (_gate)
+        {
+            foreach (var client in _clients) client.Close();
+            _clients.Clear();
+        }
+    }
+
+    /// <summary>Listens again on the same port, with the same key and pin.</summary>
+    internal void ComeBack()
+    {
+        _stop = new CancellationTokenSource();
+        _listener = new TcpListener(IPAddress.Loopback, Port);
+        _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+        _listener.Start();
+        _ = Task.Run(AcceptAsync);
+    }
     private readonly object _gate = new object();
     private readonly List<string> _patterns = new List<string>();
     private int _attempts;
@@ -146,6 +176,7 @@ internal sealed class LoopbackHub : IDisposable
             {
                 return;
             }
+            lock (_gate) _clients.Add(client);
             _ = Task.Run(() => ServeAsync(client));
         }
     }
@@ -319,6 +350,28 @@ internal sealed class LoopbackHub : IDisposable
                 }
                 await CloseAsync(_hub.CloseAfterHandshakeWith, stop);
                 return true;
+            }
+            if (message.MsgType == "bus" && (string?)message.Payload["type"] == "recognizer_loop:utterance")
+            {
+                Interlocked.Increment(ref _hub._questions);
+                if (!_hub.AnswersQuestions)
+                {
+                    _stream.Close();
+                    return true;
+                }
+                var context = message.Payload["context"]!.AsObject();
+                var answers = new[]
+                {
+                    HiveWire.BusMessage("speak", new JsonObject { ["utterance"] = "done" }, context.DeepClone().AsObject()),
+                    HiveWire.BusMessage("ovos.utterance.handled", new JsonObject(), context.DeepClone().AsObject()),
+                };
+                foreach (var answer in answers)
+                {
+                    foreach (var encrypted in _session.Encrypt(Encoding.UTF8.GetBytes(HiveWire.Encode(answer))))
+                    {
+                        await _socket.SendAsync(encrypted, WebSocketMessageType.Binary, true, stop);
+                    }
+                }
             }
             return false;
         }

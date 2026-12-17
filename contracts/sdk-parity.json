@@ -20,9 +20,9 @@
     },
     "binary": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "1ffa27cdf5b3d68c3e2a4bef3720e5d5087d9db8d7118f73078892c23a0f6ccb",
+        "src/Thalovant.Sdk/Client.cs": "12c8ef250196d73963cac45b954ab0c554626cce9e1467f4867b8ede74c6a9e1",
         "src/Thalovant.Sdk/HiveBinary.cs": "3bb5b15b0300fc12c32196d7afdc53ab88c8f445ca1203fbbff53d3c16e72467",
-        "src/Thalovant.Sdk/Transport.cs": "d56c7265ae249ac4d2e22fd94111b77492064bc300693f089fa4ec9657d6f277",
+        "src/Thalovant.Sdk/Transport.cs": "1d554c02f9860fdaed902123e5713ebaf814952c5c72f1c1bde2dc8d275f91d8",
         "src/Thalovant.Sdk/Wire.cs": "be690ab4aa60c7d546f15e98199739bc4f672225d35c0f185751352513d86061"
       },
       "reason": "HiveWire.DecodeBinaryFrame reads WIRE-1: four bits of payload type, then the clip itself, which is never inflated whatever the flag says. A compressed part inflates to at most 32 MiB (HiveWire.MaxInflated, what a reassembled Noise message may hold), and HiveWire.Inflate checks the zlib header and the Adler-32 trailer, because .NET's inflaters return what they have from a truncated stream and read one with its checksum cut off as whole. A payload or a metadata block that would inflate further, is truncated or fails its checksum refuses the frame, as in the reference. The Noise framing marks each frame JSON or not, and OnBinary delivers the binary ones. Run against the shared binary vectors and against binary-frames.json, which is hivemind-bus-client's own encoder output rather than frames this SDK built for itself, plus inflation cases in BinaryFrameTests.",
@@ -138,7 +138,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "1ffa27cdf5b3d68c3e2a4bef3720e5d5087d9db8d7118f73078892c23a0f6ccb",
+        "src/Thalovant.Sdk/Client.cs": "12c8ef250196d73963cac45b954ab0c554626cce9e1467f4867b8ede74c6a9e1",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a"
       },
       "reason": "CarryConversation and the client's per-session memory, run against the shared conversation vectors on net8.0 and net9.0.",
@@ -172,13 +172,13 @@
     },
     "home-link": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "1ffa27cdf5b3d68c3e2a4bef3720e5d5087d9db8d7118f73078892c23a0f6ccb",
+        "src/Thalovant.Sdk/Client.cs": "12c8ef250196d73963cac45b954ab0c554626cce9e1467f4867b8ede74c6a9e1",
         "src/Thalovant.Sdk/Errors.cs": "2536c638719386aa6dfe34c86e17c3ebe58beb0434825ddb8a87ea7f840387dc",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
         "src/Thalovant.Sdk/Home.cs": "653ae68637ddc9fed30f9155932d5691b91e794f29762d399c59129832c73675",
         "src/Thalovant.Sdk/Noise.cs": "b6511a953c5af1167a364938f0adcbe434590bc7879f46d0ef42184052e70284",
-        "src/Thalovant.Sdk/Session.cs": "9777263eb797df1cf488daba8b55f0fdefc918208824a08c75aedc26e163332c",
-        "src/Thalovant.Sdk/Transport.cs": "d56c7265ae249ac4d2e22fd94111b77492064bc300693f089fa4ec9657d6f277"
+        "src/Thalovant.Sdk/Session.cs": "c67819e9c9e129fb78f33651750c18d5a25565e6c27136e2245499cffa32be2d",
+        "src/Thalovant.Sdk/Transport.cs": "1d554c02f9860fdaed902123e5713ebaf814952c5c72f1c1bde2dc8d275f91d8"
       },
       "reason": "ThalovantHome (Home.cs) holds the contract: the code lists; the portable plain-speech rules in linear time (a tag is < or </ and an ASCII letter up to the next unquoted >, numeric references, the five XML entities and nbsp, Unicode White_Space); the response; and the answer inside the hub's 10 s counted from arrival. The handler runs detached and is answered timeout at the deadline whatever it does. A reply that could only go out late is withdrawn: its wait for the send lock is cancelled, so it is never sent and the link is left as it was. ThalovantContext.StripSsml (Events.cs) uses the same tag rule for display text. ThalovantClient.ReplyAsync and AnswerHomeRequests (Client.cs) send the answer as an OVOS-MSG-1 section 5.2 reply built from ThalovantEvent.Context, with no destination when it had no source. Keeping the link up: Transport.cs reads 1000, 1005 and 1008 as a refusal (CloseRefuses) during the handshake, or within 750 ms after it while nothing from the hub has decrypted under the session's keys. Any decrypted frame counts: JSON, WIRE-1, a chunk, or the encrypted HELLO. Such a refusal right after an XX handshake is ThalovantClientKeyRejectedException (Errors.cs), a ThalovantHubRefusedException naming both key folders; after KK it stays a plain refusal. Transport.cs also treats a Noise answer that does not authenticate and a 401/403 upgrade (read from the message on netstandard2.1) as refusals, follows a failed KK with one XX at once, and reports a key that contradicts its pin (Noise.cs) as ThalovantHubKeyChangedException. Session.cs asks a pure LinkSupervisor after every attempt, stops at once on a changed hub key or a rejected client key, and re-waits settle, probe and retry on a Stopwatch. home-link-vectors.json runs through a real HiveMindWssTransport, its queued cases on a link whose send path another frame holds. link-keeping-vectors.json runs its close and supervise cases against the pure functions and its handshake cases as a kept link connects, against a loopback hub doing the WebSocket upgrade and the Noise handshake for real and pinning a client's first key as hivemind-core does.",
       "status": "required",
@@ -190,7 +190,7 @@
         "tests/Thalovant.Sdk.Tests/HomeLinkVectorTests.cs": "33e50d9451527d8c6816333f19158aa6556bf098e53aa68d64ec066c6513d6f5",
         "tests/Thalovant.Sdk.Tests/HubPeer.cs": "b7ae74368cda1a2ba70a2e4f659d73d6543c214366b687a592be66ca931fbbca",
         "tests/Thalovant.Sdk.Tests/LinkKeepingVectorTests.cs": "72e7806a4cb9628fd4274fa1fedde95345134e60a0db1b3f039738e8f268caa1",
-        "tests/Thalovant.Sdk.Tests/LoopbackHub.cs": "d11e85084aa05baf288bb645c337c7f823937167174fa6be6f1ade8bd5e120b1"
+        "tests/Thalovant.Sdk.Tests/LoopbackHub.cs": "8a0d5fc5be4fab24009381427f38bb6f512cc4378125f3e7493b0db8e03770df"
       },
       "vectors": {
         "home-link-vectors.json": "tests/Thalovant.Sdk.Tests/Fixtures/home-link-vectors.json",
@@ -202,7 +202,7 @@
         "src/Thalovant.Sdk/Identity.cs": "8f430686ce830bd90cfde19b539dda5c42e3b2fb4564663da29b6bd10b8a9440",
         "src/Thalovant.Sdk/NoiseStore.cs": "3f6e8dc9f58673c3e194d0bf543b2ff5f2ab6d6ca83fbdbf3f56460472c6e9a9",
         "src/Thalovant.Sdk/Protocols.cs": "34af3e1b1fb797681ff8e1b6edb72edbb2779097c857c4e0556d782a489cc534",
-        "src/Thalovant.Sdk/Transport.cs": "d56c7265ae249ac4d2e22fd94111b77492064bc300693f089fa4ec9657d6f277"
+        "src/Thalovant.Sdk/Transport.cs": "1d554c02f9860fdaed902123e5713ebaf814952c5c72f1c1bde2dc8d275f91d8"
       },
       "reason": "ThalovantIdentity (Identity.cs) parses and validates identity documents, and FromFile records the file on SourcePath. On .NET 8, a transport given no Noise store uses HiveMindFileNoiseStore.ForIdentity (NoiseStore.cs, Transport.cs): the identity's key lives in a noise folder beside its file, so every program reading one identity presents one key. The first time that folder is used it copies the key and hub pins from the old shared default (LocalApplicationData/Thalovant/noise) when that key has a pin for the hub being dialled, never moving them. An identity from anywhere else keeps the shared default, and so does one whose noise folder does not exist (or cannot be seen) and cannot be created; a noise folder that exists is kept even when it cannot be written, as in the reference. netstandard2.1 is unchanged. KeyFolderTests covers the folder, the copy, the refusal to copy a key that never met the hub or whose pin for it cannot be read, another hub's unreadable pin and an unlistable old folder not stopping the copy, a folder that already has a key, and the fallback. 0.9.5 reference (3f37b7453397): Python now reads a wss:// or ws:// default_master as the WSS endpoint when none is named; this SDK already did, case-insensitively, with the same precedence (explicit endpoint first, never for MQTT, protocols still gate the automatic choice, while an explicitly requested WSS transport uses the master as the reference does) and its identity tests cover it. No code change. Since 0.11.4 the redacted form (ToJsonObject() without secrets) cuts only user:password@ from every URL string, the host as written, including values that do not parse and a scheme-less //user:pw@host (HubEndpoints.RedactedCredentials, Parity0142Tests).",
       "status": "required",
@@ -252,7 +252,7 @@
     },
     "mesh": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "1ffa27cdf5b3d68c3e2a4bef3720e5d5087d9db8d7118f73078892c23a0f6ccb",
+        "src/Thalovant.Sdk/Client.cs": "12c8ef250196d73963cac45b954ab0c554626cce9e1467f4867b8ede74c6a9e1",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a"
       },
       "reason": "OnHive over the five hive kinds, and PropagateAsync/EscalateAsync/BroadcastAsync. Run against the shared mesh vectors.",
@@ -267,11 +267,11 @@
     },
     "refusal": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "1ffa27cdf5b3d68c3e2a4bef3720e5d5087d9db8d7118f73078892c23a0f6ccb",
+        "src/Thalovant.Sdk/Client.cs": "12c8ef250196d73963cac45b954ab0c554626cce9e1467f4867b8ede74c6a9e1",
         "src/Thalovant.Sdk/Errors.cs": "2536c638719386aa6dfe34c86e17c3ebe58beb0434825ddb8a87ea7f840387dc",
         "src/Thalovant.Sdk/Refusal.cs": "dff4e8b79ceb6816b1386c9079f648e057647f472ae65aaaf5c5a74484d6a8f8",
         "src/Thalovant.Sdk/Runtime.cs": "ce72d21177876544478a0b3337dc9b66a8a2ced29a283af4936ab213648644e6",
-        "src/Thalovant.Sdk/Session.cs": "9777263eb797df1cf488daba8b55f0fdefc918208824a08c75aedc26e163332c"
+        "src/Thalovant.Sdk/Session.cs": "c67819e9c9e129fb78f33651750c18d5a25565e6c27136e2245499cffa32be2d"
       },
       "reason": "Refusal.BelongsToAsk() and Refusal.ErrorFor() in src/Thalovant.Sdk/Refusal.cs, applied by AskState.Process() and AskAsync() in Client.cs, which counts asks, queries and fire-and-forget utterances inside the shared grace window -- recorded once connected and immediately before the publish, and kept when that publish throws. ThalovantPolicyDeniedException carries Quota -- read from every numeric shape a JsonValue holds -- and ThalovantUnansweredException is new; both remain ThalovantRuntimeException. Run against the shared refusal vectors plus collector-level cases. An ask or query the hub finishes (ovos.utterance.handled, hive.query.complete) with no speech and no failure throws ThalovantNoReplyException, a ThalovantTimeoutException; without the end marker, no speech and no failure event, the deadline is the plain ThalovantTimeoutException; HubSession keeps its link on it, and AskAsync records the silent turn's conversation state before throwing. Run against every case of the shared no-reply vectors in NoReplyVectorTests.",
       "status": "required",
@@ -291,7 +291,7 @@
       "implementation": {
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
         "src/Thalovant.Sdk/Runtime.cs": "ce72d21177876544478a0b3337dc9b66a8a2ced29a283af4936ab213648644e6",
-        "src/Thalovant.Sdk/Transport.cs": "d56c7265ae249ac4d2e22fd94111b77492064bc300693f089fa4ec9657d6f277"
+        "src/Thalovant.Sdk/Transport.cs": "1d554c02f9860fdaed902123e5713ebaf814952c5c72f1c1bde2dc8d275f91d8"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. HiveMind #251/#252 only changes the Python upstream client dispatcher; this consumer uses native single-dispatch transports (MCP delegates to the Node SDK), or caller-owned frame parsing in embedded C. No Python HiveMind bus dependency or slave-protocol reinjection exists here. Python now requires fixed upstream 1.1.9a1 and removes its identity-based suppression; equal independent native frames remain distinct. Reply claim metadata follows the Python string-ID contract, with first-seen ordering, case-sensitive fallback stages and legacy unstamped success. Invalid non-string stamps are ignored. Embedded C exposes bounded extraction and claim classification while its caller retains ordered IDs. ThalovantReply.Claimed now checks ThalovantReply.ThalovantClaimedMetaKey (\"thalovant_claimed\") before the fallback-tier heuristic: only a literal boolean true on the skill's own speak event (ThalovantEvents.Speak or ThalovantEvents.OvosUtteranceSpeak, not the wider MediaEvents set, which also holds a skill sound clip) asserts a genuine claim, and it is checked after the same handled/ok/no-failure gate, so it can never rescue a failed or unhandled reply. A correlated event of another kind this reply happens to carry, such as ovos.utterance.handled, cannot assert a claim even if it carries the same meta shape. A skill that never sets it is judged exactly as before.",
       "status": "required",
@@ -307,14 +307,16 @@
     },
     "session": {
       "implementation": {
-        "src/Thalovant.Sdk/Session.cs": "9777263eb797df1cf488daba8b55f0fdefc918208824a08c75aedc26e163332c"
+        "src/Thalovant.Sdk/Session.cs": "c67819e9c9e129fb78f33651750c18d5a25565e6c27136e2245499cffa32be2d",
+        "src/Thalovant.Sdk/Question.cs": "d8c729297da2651d12fc08476aa3396dbbe0f626d8d442ff8b855ff5172a9f9d"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The connected-client factory owns failed connection cleanup; Python performs that dial internally and retains failed retirement before replacement. HubSession also keeps a link: ConnectAsync settles a new link for 0.75 s so a close right after the handshake reads as a refusal, and RunAsync redials on the ladder and treats refusals as not yet admitted for HubSessionPolicy.RefusalGraceSeconds; run against an in-memory hub that completes the real Noise handshake.",
       "status": "required",
       "tests": {
         "tests/Thalovant.Sdk.Tests/HomeLinkSessionTests.cs": "2f2a8d0cfec8810c750d26da8971ace904a0f072141fc7974d3208e513b7092b",
         "tests/Thalovant.Sdk.Tests/HubPeer.cs": "b7ae74368cda1a2ba70a2e4f659d73d6543c214366b687a592be66ca931fbbca",
-        "tests/Thalovant.Sdk.Tests/SessionInventoryTests.cs": "1575824c5def71c991a2dcb1941db63929eaa262e6456b96aa5f9d1032a97b0f"
+        "tests/Thalovant.Sdk.Tests/SessionInventoryTests.cs": "1575824c5def71c991a2dcb1941db63929eaa262e6456b96aa5f9d1032a97b0f",
+        "tests/Thalovant.Sdk.Tests/QuestionOverADroppedLinkTests.cs": "bf6f2b1c553f94d557f63b6b221120ec76bb0ca13adb6f11685754bfdbb0c6fe"
       }
     }
   },
@@ -352,7 +354,8 @@
     "1c4d9d53a07deb48516ea65c88660ac860aba3f0ab8a1e180dff4cef465f3f02",
     "2638e2de626f227fcb0b2f1e63b536276b8b63ed767a1183c7ddaa2072b4d6b2",
     "1e106dbdbdbb49734a0bc037d27855efd9301115666ac48e85028bf5de5bbedb",
-    "1d789d9a59eaa6ab00e820e34ffaf8099d5f4376db46d113998e88fb7dba8f03"
+    "1d789d9a59eaa6ab00e820e34ffaf8099d5f4376db46d113998e88fb7dba8f03",
+    "74308d18b1bf2cec7f93133325c62b5076f53ddbc8c16c00f1d332d7ec34879d"
   ],
   "schema_version": 1
 }

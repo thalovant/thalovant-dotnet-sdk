@@ -1,5 +1,8 @@
 # FAQ: thalovant-dotnet-sdk
 
+**What happens to a question when the connection drops?**
+If the link was up and drops, `AskAsync` waits up to 6 seconds (less if the caller's timeout is shorter) for it to come back and sends the question then. If the link goes after any part of the question was written, the call fails and the question is not sent again: it may already have run. Ask again only if running it twice is harmless.
+
 **How do I wait out a rate limit?**
 Catch `ThalovantRateLimitedException` (0.11.3 and later; every HTTP 429) and wait `RetryAfter` before trying again. `RetryAfter` is null when the API named no wait. Use a short backoff then. It is still a `ThalovantApiException`.
 

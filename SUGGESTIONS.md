@@ -42,3 +42,8 @@
 - **Proposal:** move the README's "Sign in through the browser" section into the guide in the 0.10.0 release train.
 - **Impact:** medium; it is the sign-in most desktop callers should use.
 
+## Hub-side deduplication of questions by request id
+
+- **Problem:** a question cut after its first byte cannot be resent safely, because the hub would run a second copy (a light switched twice, two timers).
+- **Proposal:** the hub remembers the `request_id` of each utterance it dispatched for a minute and drops a repeat, and says so in its HELLO; only then may the SDKs resend a written question.
+- **Impact:** medium effort, hub and all SDKs; closes the remaining case.

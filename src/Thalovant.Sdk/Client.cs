@@ -190,6 +190,12 @@ namespace Thalovant
         }
         private readonly object _lock = new object();
         private bool _connected;
+        // This client has had a ready link since it was last closed and since a
+        // question last waited a whole window in vain. Only then does a question
+        // wait for the link to come back.
+        private volatile bool _linkProven;
+        // How many times the client has been closed; a change ends a question's wait.
+        private long _closes;
         private readonly HashSet<string> _activeAskIds = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> _activeQueryIds = new HashSet<string>(StringComparer.Ordinal);
 
@@ -302,6 +308,7 @@ namespace Thalovant
             {
                 if (_connected && RuntimeConnected && RuntimeHandshakeComplete)
                 {
+                    _linkProven = true;
                     return;
                 }
             }
@@ -310,10 +317,13 @@ namespace Thalovant
             {
                 _connected = true;
             }
+            _linkProven = true;
         }
 
         public async Task CloseAsync()
         {
+            Interlocked.Increment(ref _closes);
+            _linkProven = false;
             await _bus.DisconnectAsync().ConfigureAwait(false);
             lock (_lock)
             {
@@ -669,6 +679,19 @@ namespace Thalovant
                 }
             });
             var operationToken = deadline.Token;
+            // A link that was up and dropped is waited for, briefly: see QuestionWait.
+            var closedAt = Interlocked.Read(ref _closes);
+            bool Stopped() => Interlocked.Read(ref _closes) != closedAt;
+            var proven = _linkProven;
+            QuestionWait? wait = null;
+            async Task Reach(Exception cause)
+            {
+                if (!QuestionWait.WorthWaitingFor(cause) || Stopped())
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cause).Throw();
+                wait ??= new QuestionWait(Remaining());
+                await wait.UntilAsync(cause, Stopped, () => _linkProven = false,
+                    (budget, token) => ConnectAsync(budget, token), operationToken).ConfigureAwait(false);
+            }
             // This task retains the physical send lock until transport cleanup completes.
             // The caller can finish at its deadline without replaying or freeing that write.
             _ = Task.Run(async () => {
@@ -676,10 +699,25 @@ namespace Thalovant
                     operationToken.ThrowIfCancellationRequested();
                     var connectBudget = Remaining();
                     if (connectBudget <= TimeSpan.Zero) throw new ThalovantTimeoutException("Request budget expired before connecting.");
-                    await ConnectAsync(connectBudget, operationToken).ConfigureAwait(false);
-                    operationToken.ThrowIfCancellationRequested();
-                    await _bus.EmitBusAsync(ThalovantEvents.RecognizerLoopUtterance,
-                        ThalovantContext.UtterancePayload(prompt, lang), correlatedContext, operationToken).ConfigureAwait(false);
+                    try {
+                        await ConnectAsync(connectBudget, operationToken).ConfigureAwait(false);
+                    } catch (Exception error) when (proven && QuestionWait.WorthWaitingFor(error)) {
+                        await Reach(error).ConfigureAwait(false);
+                    }
+                    while (true) {
+                        operationToken.ThrowIfCancellationRequested();
+                        if (wait != null && (wait.Expired || Stopped()))
+                            throw new ThalovantConnectionException("The link to the hub did not come back in time to send the question.");
+                        try {
+                            await _bus.EmitBusAsync(ThalovantEvents.RecognizerLoopUtterance,
+                                ThalovantContext.UtterancePayload(prompt, lang), correlatedContext, operationToken).ConfigureAwait(false);
+                            break;
+                        } catch (Exception error) when (error is ThalovantNotSentException
+                            || (error is ThalovantNotSentCanceledException && !operationToken.IsCancellationRequested)) {
+                            // Only a send that wrote nothing is tried again.
+                            await Reach(error).ConfigureAwait(false);
+                        }
+                    }
                 } catch (OperationCanceledException) when (operationToken.IsCancellationRequested) {
                     // The collector owns deadline/caller-cancellation precedence.
                 } catch (Exception error) { state.Fail(error); }

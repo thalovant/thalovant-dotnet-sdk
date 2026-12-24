@@ -23,3 +23,5 @@
 | Chat apps (`/v1/bridges`) | not covered (`chat-apps` not applicable); see the Python, Node, Go or Rust SDK or the MCP server |
 | Release | merge to `main` with release-relevant changes -> `auto-release.yml` |
 - Serialization (0.11.1): secret properties of `ThalovantIdentity` (`AccessKey`, `Password`, `CryptoKey`, `DefaultMaster`, ...), `MqttBrokerCredentials`, `BootstrapIdentityResult`, `ThalovantControlPlane` (`AccessToken`), `DeviceAuthorization` (`DeviceCode`, `Raw`), `DeviceLoginResult` (`AccessToken`, `Raw`) and `NativeSignIn` (`State`, `Verifier`) carry `[JsonIgnore, IgnoreDataMember]`. Persist an identity with `ThalovantIdentity.ToJsonObject(includeSecrets: true)` (also on `MqttBrokerCredentials` and `BootstrapIdentityResult`); for the others read the property on purpose (`authorization.DeviceCode`, `login.AccessToken`).
+
+**Managed hub recovery.** `AskAsync` normally waits 12 seconds. Only a matching recovery notice before any answer grants up to 45 additional seconds once. An explicit `timeout` or cancellation still limits the call. The client never repeats the command.

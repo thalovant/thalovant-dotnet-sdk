@@ -627,7 +627,7 @@ namespace Thalovant
         /// there is no speech and no failure event either, the deadline throws a plain
         /// <see cref="ThalovantTimeoutException"/>.
         /// </summary>
-        public async Task<ThalovantReply> AskAsync(
+        public Task<ThalovantReply> AskAsync(
             string text,
             TimeSpan? timeout = null,
             string lang = "en-us",
@@ -636,7 +636,12 @@ namespace Thalovant
             string? requestId = null,
             TimeSpan? replySettle = null,
             TimeSpan? emptyReplyWait = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            AskWithinAsync(text, timeout, lang, context, sessionId, requestId, replySettle, emptyReplyWait, cancellationToken, !timeout.HasValue);
+
+        internal async Task<ThalovantReply> AskWithinAsync(string text, TimeSpan? timeout, string lang,
+            JsonObject? context, string? sessionId, string? requestId, TimeSpan? replySettle,
+            TimeSpan? emptyReplyWait, CancellationToken cancellationToken, bool implicitBudget)
         {
             var prompt = text.Trim();
             if (prompt.Length == 0)
@@ -652,7 +657,8 @@ namespace Thalovant
                 throw new ArgumentOutOfRangeException(nameof(replySettle), "Reply waits must be non-negative.");
             cancellationToken.ThrowIfCancellationRequested();
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            TimeSpan Remaining() { var left = effectiveTimeout - clock.Elapsed; return left > TimeSpan.Zero ? left : TimeSpan.Zero; }
+            var graceSeconds = 0;
+            TimeSpan Remaining() { var left = effectiveTimeout + TimeSpan.FromSeconds(Volatile.Read(ref graceSeconds)) - clock.Elapsed; return left > TimeSpan.Zero ? left : TimeSpan.Zero; }
             TimeSpan Bounded(TimeSpan wait, long? since) {
                 var elapsed = since.HasValue ? TimeSpan.FromSeconds((System.Diagnostics.Stopwatch.GetTimestamp() - since.Value) / (double)System.Diagnostics.Stopwatch.Frequency) : TimeSpan.Zero;
                 var phase = wait > elapsed ? wait - elapsed : TimeSpan.Zero;
@@ -670,6 +676,7 @@ namespace Thalovant
                 lang,
                 effectiveRequestId);
             var state = new AskState(Remaining, effectiveEmptyReplyWait, effectiveReplySettle, UtterancesInFlight);
+            if (implicitBudget) state.OnQueued = () => Volatile.Write(ref graceSeconds, 45);
             var handlerId = _bus.AddBusHandler(payload =>
             {
                 var busEvent = ThalovantEvent.FromBusPayload(payload);
@@ -709,11 +716,13 @@ namespace Thalovant
                         if (wait != null && (wait.Expired || Stopped()))
                             throw new ThalovantConnectionException("The link to the hub did not come back in time to send the question.");
                         try {
+                            state.Admitted = true;
                             await _bus.EmitBusAsync(ThalovantEvents.RecognizerLoopUtterance,
                                 ThalovantContext.UtterancePayload(prompt, lang), correlatedContext, operationToken).ConfigureAwait(false);
                             break;
                         } catch (Exception error) when (error is ThalovantNotSentException
                             || (error is ThalovantNotSentCanceledException && !operationToken.IsCancellationRequested)) {
+                            state.Admitted = false;
                             // Only a send that wrote nothing is tried again.
                             await Reach(error).ConfigureAwait(false);
                         }
@@ -725,8 +734,17 @@ namespace Thalovant
             try
             {
                 try {
-                    await state.ProgressGate.WaitAsync(Remaining(),
-                        new ThalovantTimeoutException("Hub did not finish handling the utterance within the request budget."), cancellationToken).ConfigureAwait(false);
+                    // A queued answer belongs to this authenticated connection.
+                    // Recheck the clock and link without repeating a command.
+                    while (!state.ProgressGate.IsOpen) {
+                        var left = Remaining();
+                        if (left <= TimeSpan.Zero)
+                            throw new ThalovantTimeoutException("Hub did not finish handling the utterance within the request budget.");
+                        if (Volatile.Read(ref graceSeconds) > 0 && (!LinkUp || Stopped()))
+                            throw new ThalovantConnectionException("Hub disconnected while the question was queued.");
+                        var slice = TimeSpan.FromMilliseconds(250);
+                        await state.ProgressGate.WaitAsync(left < slice ? left : slice, null, cancellationToken).ConfigureAwait(false);
+                    }
                 } catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) {
                     var captured = state.Snapshot();
                     if (captured.Fragments.Count == 0 && captured.FailureEvent == null && captured.SoftFailureEvent == null)
@@ -916,6 +934,8 @@ namespace Thalovant
     /// <summary>Accumulates correlated events for one <see cref="ThalovantClient.AskAsync"/> call.</summary>
     internal sealed class AskState
     {
+        internal volatile bool Admitted;
+        internal Action? OnQueued { get; set; }
         internal sealed class StateSnapshot
         {
             internal IReadOnlyList<string> Fragments { get; }
@@ -1044,6 +1064,14 @@ namespace Thalovant
             lock (_lock)
             {
                 if (_stopped || _failureEvent != null || Expired()) return;
+                if (busEvent.Name == "thalovant.runtime.waiting") {
+                    if (Admitted && _events.Count == 0 && busEvent.Context["thalovant_interim"] is JsonValue marker &&
+                        marker.TryGetValue<bool>(out var interim) && interim) {
+                        OnQueued?.Invoke();
+                        OnQueued = null;
+                    }
+                    return;
+                }
                 if (!_mediaBudget.Accept(busEvent)) return;
                 switch (busEvent.Name)
                 {

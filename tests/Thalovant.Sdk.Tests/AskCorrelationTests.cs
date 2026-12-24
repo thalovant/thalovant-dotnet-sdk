@@ -18,6 +18,24 @@ namespace Thalovant.Sdk.Tests
         }
 
         [Fact]
+        public void OnlyOneMatchingQueueNoticeExtendsTheBudget()
+        {
+            int notices = 0;
+            var state = new AskState { Admitted = true, OnQueued = () => notices++ };
+            var context = ThalovantContext.WithCorrelation(null, requestId: "mine");
+            var progress = new ThalovantEvent("thalovant.runtime.waiting", new JsonObject(), context);
+            state.Process(progress, "mine");
+            context["thalovant_interim"] = true;
+            state.Process(progress, "other");
+            Assert.Equal(0, notices);
+            state.Process(progress, "mine");
+            state.Process(progress, "mine");
+            Assert.Equal(1, notices);
+            Assert.Empty(state.Snapshot().Events);
+            Assert.False(state.ProgressGate.IsOpen);
+        }
+
+        [Fact]
         public void IgnoresEventsWithOtherOrMissingRequestIds()
         {
             var state = new AskState();

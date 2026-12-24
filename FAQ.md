@@ -54,3 +54,5 @@ No (0.11.1 and later). The secret properties are `[JsonIgnore, IgnoreDataMember]
 ## What does an ask throw when the hub says nothing?
 
 `ThalovantNoReplyException` (0.11.2 and later) when the hub finished the request and spoke nothing, as for "stop" or a command that only acts: `ovos.utterance.handled` for `AskAsync`, `hive.query.complete` for `QueryAsync`. It is a `ThalovantTimeoutException`, so older handlers still catch it, and `HubSession` keeps its connection on it. A hub that never said it finished is never "no reply": with no speech and no failure event, the deadline raises a plain `ThalovantTimeoutException`.
+
+**Managed hub recovery.** `AskAsync` normally waits 12 seconds. Only a matching recovery notice before any answer grants up to 45 additional seconds once. An explicit `timeout` or cancellation still limits the call. The client never repeats the command.

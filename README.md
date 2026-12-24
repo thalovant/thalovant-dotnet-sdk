@@ -220,3 +220,7 @@ Report vulnerabilities as described in the
 
 MIT. See [LICENSE](LICENSE). Bundled language data notices are in
 `LICENSE-languages`, `LICENSE-langcodes` and `THIRD-PARTY-NOTICES.md`.
+
+## Waiting during managed hub recovery
+
+`AskAsync` normally waits 12 seconds. Only a matching recovery notice before any answer grants up to 45 additional seconds once. An explicit `timeout` or cancellation still limits the call. The client never repeats the command.

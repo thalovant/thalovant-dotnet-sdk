@@ -734,14 +734,16 @@ namespace Thalovant
             try
             {
                 try {
-                    // A queue notice can extend the original wait while it is asleep.
-                    for (;;) {
-                        var initial = Volatile.Read(ref graceSeconds) == 0;
-                        try {
-                            await state.ProgressGate.WaitAsync(Remaining(),
-                                new ThalovantTimeoutException("Hub did not finish handling the utterance within the request budget."), cancellationToken).ConfigureAwait(false);
-                            break;
-                        } catch (ThalovantTimeoutException) when (initial && Volatile.Read(ref graceSeconds) != 0) { }
+                    // A queued answer belongs to this authenticated connection.
+                    // Recheck the clock and link without repeating a command.
+                    while (!state.ProgressGate.IsOpen) {
+                        var left = Remaining();
+                        if (left <= TimeSpan.Zero)
+                            throw new ThalovantTimeoutException("Hub did not finish handling the utterance within the request budget.");
+                        if (Volatile.Read(ref graceSeconds) > 0 && (!LinkUp || Stopped()))
+                            throw new ThalovantConnectionException("Hub disconnected while the question was queued.");
+                        var slice = TimeSpan.FromMilliseconds(250);
+                        await state.ProgressGate.WaitAsync(left < slice ? left : slice, null, cancellationToken).ConfigureAwait(false);
                     }
                 } catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) {
                     var captured = state.Snapshot();

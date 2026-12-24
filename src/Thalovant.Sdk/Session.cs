@@ -545,13 +545,14 @@ namespace Thalovant
             var whole = timeout ?? TimeSpan.FromSeconds(12);
             var clock = Stopwatch.StartNew();
             TimeSpan Remaining() => whole - clock.Elapsed;
-            return CallAsync(client =>
+            return CallAsync(async client =>
             {
                 // Time spent getting the link back is the question's own time.
                 var left = whole <= TimeSpan.Zero ? whole : Remaining();
                 if (whole > TimeSpan.Zero && left <= TimeSpan.Zero)
                     throw new ThalovantTimeoutException("The link to the hub did not come back in time; the question was not sent.");
-                return client.AskWithinAsync(text, left, lang, context, sessionId, requestId, replySettle, emptyReplyWait, cancellationToken, !timeout.HasValue);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closing.Token);
+                return await client.AskWithinAsync(text, left, lang, context, sessionId, requestId, replySettle, emptyReplyWait, linked.Token, !timeout.HasValue).ConfigureAwait(false);
             }, cancellationToken, Remaining);
         }
         public async Task EmitAsync(string eventType, JsonObject? data = null, JsonObject? context = null, CancellationToken cancellationToken = default) { await CallAsync(async client => { await client.EmitAsync(eventType, data, context, cancellationToken).ConfigureAwait(false); return true; }, cancellationToken).ConfigureAwait(false); }

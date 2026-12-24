@@ -68,6 +68,22 @@ namespace Thalovant.Sdk.Tests
         internal static ThalovantClient Client(Fake fake) => new ThalovantClient(ThalovantIdentity.FromJson("""
             {"access_key":"fixture","password":"password","site_id":"fixture","default_master":"wss://hub.example"}
             """), fake, replySettle: TimeSpan.Zero, emptyReplyWait: TimeSpan.Zero);
+        [Fact]
+        public async Task OnlyTheDefaultWaitExtendsWhenQueued()
+        {
+            var fake = new Fake();
+            using var client = Client(fake);
+            var pending = client.AskWithinAsync("queued", TimeSpan.FromMilliseconds(250), "en", null,
+                null, "q", null, null, CancellationToken.None, true);
+            await Until(() => fake.Emitted.Count == 1);
+            fake.DeliverData("thalovant.runtime.waiting", new JsonObject(), "q",
+                new JsonObject { ["thalovant_interim"] = true });
+            await Task.Delay(450);
+            fake.Deliver("speak", "final", "q");
+            Assert.Equal("final", (await pending).Text);
+            Assert.Single(fake.Emitted);
+        }
+
         private static async Task Until(Func<bool> predicate)
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));

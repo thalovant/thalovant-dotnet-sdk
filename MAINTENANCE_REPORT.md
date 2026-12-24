@@ -365,3 +365,5 @@ The 2^63 value never produced a wrong quota: `WholeCount` caps counts at `MaxCou
 - **AI Model**: Claude Opus 5.5.
 - **Actions Taken**: Read both threads and the current code, changed the bound in `WholeInRange` and made it `internal` for a direct test, added the boundary tests, refreshed the two evidence hashes in `contracts/sdk-parity.json`, wrote the CHANGELOG entry, this report and `AUDIT.md`, and replied on the threads.
 - **Oversight**: Run by an agent on the repository owner's request to handle every open CodeRabbit thread; merged through the normal CI gates. No release was cut by hand; `auto-release.yml` patches the version on merge as it does for every change under `src/`.
+
+**Managed hub recovery.** Keep the deadline and correlation cases in tests/Thalovant.Sdk.Tests/AskCorrelationTests.cs alongside the shared vectors.

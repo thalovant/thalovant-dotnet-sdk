@@ -551,7 +551,7 @@ namespace Thalovant
                 var left = whole <= TimeSpan.Zero ? whole : Remaining();
                 if (whole > TimeSpan.Zero && left <= TimeSpan.Zero)
                     throw new ThalovantTimeoutException("The link to the hub did not come back in time; the question was not sent.");
-                return client.AskAsync(text, left, lang, context, sessionId, requestId, replySettle, emptyReplyWait, cancellationToken);
+                return client.AskWithinAsync(text, left, lang, context, sessionId, requestId, replySettle, emptyReplyWait, cancellationToken, !timeout.HasValue);
             }, cancellationToken, Remaining);
         }
         public async Task EmitAsync(string eventType, JsonObject? data = null, JsonObject? context = null, CancellationToken cancellationToken = default) { await CallAsync(async client => { await client.EmitAsync(eventType, data, context, cancellationToken).ConfigureAwait(false); return true; }, cancellationToken).ConfigureAwait(false); }

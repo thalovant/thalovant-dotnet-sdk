@@ -264,10 +264,10 @@ public sealed class ReviewFollowupTests
     }
 
     [Theory]
-    // A tab after the "@" is not userinfo and stays; one before the user goes, with or without another tab.
+    // A tab beside the userinfo is not part of it and stays.
     [InlineData("ht\ttps://zoe:pw@\thost.example/a\nb", "ht\ttps://\thost.example/a\nb")]
-    [InlineData("ht\ttps://\tzoe:pw@host.example", "ht\ttps://host.example")]
-    [InlineData("https://\tzoe:pw@host.example", "https://host.example")]
+    [InlineData("ht\ttps://\tzoe:pw@host.example", "ht\ttps://\thost.example")]
+    [InlineData("https://\tzoe:pw@host.example", "https://\thost.example")]
     // An address, not a login.
     [InlineData("mailto:zoe@host.example", "mailto:zoe@host.example")]
     [InlineData("mailto:zoe@host.example?subject=caf\u00e9", "mailto:zoe@host.example?subject=caf\u00e9")]
@@ -278,5 +278,61 @@ public sealed class ReviewFollowupTests
     public void RedactionCutsTheUserinfoAndNothingBesideIt(string given, string expected)
     {
         Assert.Equal(expected, HubEndpoints.RedactedCredentials(given));
+    }
+
+    /// <summary>The table in thalovant-python-sdk's docs/question-deadlines-porting.md.</summary>
+    [Theory]
+    [InlineData("\0https://user:pw@host", "\0https://host")]
+    [InlineData("\0\fhttps:user:pw@host", "\0\fhttps:host")]
+    [InlineData("\0//user:pw@host/x", "\0//host/x")]
+    [InlineData("ht\ttps://user:pw@\nhost/a", "ht\ttps://\nhost/a")]
+    [InlineData("ht\ttps:/user:p\nw@\r\nhost/a\nb", "ht\ttps:/\r\nhost/a\nb")]
+    [InlineData("https://\tuser:pw@host", "https://\thost")]
+    [InlineData("HTTPS://user:pw@Host/x?#", "HTTPS://Host/x?#")]
+    [InlineData("https:user:pw@host", "https:host")]
+    [InlineData("ws:/user:pw@host", "ws:/host")]
+    [InlineData("https:///user:pw@host", "https:///host")]
+    [InlineData("https:\\\\user:pw@host/a@b", "https:\\\\host/a@b")]
+    [InlineData("https://user:pw@[::1/hive", "https://[::1/hive")]
+    [InlineData("mqtts://user:pw@host:8883/a@b", "mqtts://host:8883/a@b")]
+    [InlineData("mqtt:\\\\user:pw@host", "mqtt:\\\\host")]
+    [InlineData("mqtt:/alice@example.com", "mqtt:/alice@example.com")]
+    [InlineData("mqtt:///topic@name", "mqtt:///topic@name")]
+    [InlineData("mqtt:alice@example.com", "mqtt:alice@example.com")]
+    [InlineData("https://host/a@b", "https://host/a@b")]
+    public void RedactionIsTheSameAsPythons(string given, string expected)
+    {
+        Assert.Equal(expected, HubEndpoints.RedactedCredentials(given));
+        // The strings inside a hub or client map go through the same function.
+        var map = new System.Text.Json.Nodes.JsonObject { ["spec"] = new System.Text.Json.Nodes.JsonObject { ["note"] = given } };
+        JsonUtil.RedactSecretsInPlace(map);
+        Assert.Equal(expected, (string?)map["spec"]!["note"]);
+    }
+
+    [Theory]
+    [InlineData("""{"defaultPort":"","port":5681}""", 5681)]
+    [InlineData("""{"default_port":"","defaultPort":5681}""", 5681)]
+    [InlineData("""{"defaultPort":null,"port":5681}""", 5681)]
+    [InlineData("""{"defaultPort":"  ","port":5681}""", 5681)]
+    [InlineData("""{"defaultPort":"  "}""", 5679)]
+    [InlineData("""{"hub_http_port":5682,"port":"5681"}""", 5681)]
+    [InlineData("""{"defaultPort":0,"port":5681}""", 5679)]
+    public void ABlankPortHidesNoOther(string fields, int expected) =>
+        Assert.Equal(expected, WithPort(fields).DefaultPort);
+
+    [Theory]
+    [InlineData("""{"defaultPort":"nope","port":5681}""")]
+    [InlineData("""{"port":{}}""")]
+    public void APortThatIsNoNumberIsRefused(string fields) =>
+        Assert.Throws<ThalovantIdentityException>(() => WithPort(fields));
+
+    private static ThalovantIdentity WithPort(string fields)
+    {
+        var json = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(fields)!;
+        json["access_key"] = "k";
+        json["password"] = "p";
+        json["site_id"] = "s";
+        json["default_master"] = "wss://hub.example";
+        return new ThalovantIdentity(json);
     }
 }

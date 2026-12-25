@@ -4,14 +4,12 @@ Known issues, technical debt and review decisions, each tied to the code and the
 
 ## 2026-12-25 - Fixed in 0.11.10: a session's question outlasted its timeout, and other review findings; open: factories that ignore cancellation
 
-`HubSession.CallAsync` (`Session.cs`) waited for its turn with no bound of the question's own, opened a recovery window its client knew nothing of, and dropped a healthy client when a question expired unsent. `QuestionBudget` (`Question.cs`) now carries one timeout and one window through both layers. `ReviewFollowupTests.cs` fails on the code before it.
+`HubSession.CallAsync` (`Session.cs`) waited for its turn with no bound of the question's own, opened a recovery window its client knew nothing of, and dropped a healthy client when a question expired unsent. `QuestionBudget` (`Question.cs`) now carries one timeout and one window through both layers. `ReviewFollowupTests.cs` fails on the code before it. `SendGate` asks the time again under the send lock, before a nonce is used (`HiveMindWssTransport.SendCapturedAsync`); `QuestionDeadlineTests.cs`.
 
 Still open:
 
 - A client factory passed to `HubSession` must honour its `CancellationToken`. One that does not can hold a question past its timeout, and `CloseAsync` with it. `HubSession.ForIdentity` honours it.
-- `HubEndpoints.RedactedCredentials` (`Protocols.cs`) takes `mqtt:///topic@name` for a URL with a login and returns `mqtt:///name`. The Python reference does the same, so it is to be changed there first.
-- `RedactedCredentials` does not cut the userinfo of a URL that starts with a control character other than tab, newline or carriage return (`\0https://user:pw@host`). The Python reference cuts it when the scheme is followed by slashes.
-- The recovery window is checked before a question waits for its turn to write (`ThalovantClient.AskWithinAsync`), not again just before the first byte; the caller's timeout is checked there.
+- A question with a timeout under about 260 ms gets no second attempt after a dropped link (`QuestionWait.UntilAsync`). Kept: it is the same in every SDK, and a pause that short has no room for a redial.
 
 ## 2026-12-24 - Fixed: a send returned on a link the hub was refusing
 

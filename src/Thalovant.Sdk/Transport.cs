@@ -667,7 +667,9 @@ namespace Thalovant
         // message from the previous connection can never use a replacement session.
         private async Task SendCapturedAsync(WebSocket socket, NoiseSession session, HiveMessage message, CancellationToken cancellationToken)
         {
-            await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var gate = SendGate.Current.Value;
+            if (gate == null) await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            else await gate.EnterAsync(_sendLock, cancellationToken).ConfigureAwait(false);
             try {
                 lock (_lock) {
                     // Cancellation before admission does not consume a Noise nonce
@@ -675,6 +677,7 @@ namespace Thalovant
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!ReferenceEquals(socket, _socket)) throw new ThalovantNotSentCanceledException("Noise connection was replaced.");
                     if (!ReferenceEquals(session, _noiseSession)) throw new ThalovantNotSentCanceledException("Noise session was replaced.");
+                    gate?.Admit();
                 }
             } catch { _sendLock.Release(); throw; }
 

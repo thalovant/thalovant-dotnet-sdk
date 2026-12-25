@@ -193,7 +193,7 @@ namespace Thalovant
         // This client has had a ready link since it was last closed and since a
         // question last waited a whole window in vain. Only then does a question
         // wait for the link to come back.
-        private volatile bool _linkProven;
+        private readonly LinkProof _linkProof = new LinkProof();
         // How many times the client has been closed; a change ends a question's wait.
         private long _closes;
         // Completed, and replaced, each time the caller closes the client: the
@@ -324,7 +324,7 @@ namespace Thalovant
             {
                 if (_connected && RuntimeConnected && RuntimeHandshakeComplete)
                 {
-                    _linkProven = true;
+                    _linkProof.CameUp();
                     return;
                 }
             }
@@ -333,7 +333,7 @@ namespace Thalovant
             {
                 _connected = true;
             }
-            _linkProven = true;
+            _linkProof.CameUp();
         }
 
         public Task CloseAsync()
@@ -354,7 +354,7 @@ namespace Thalovant
         internal async Task RetireAsync()
         {
             Interlocked.Increment(ref _closes);
-            _linkProven = false;
+            _linkProof.Clear();
             await _bus.DisconnectAsync().ConfigureAwait(false);
             lock (_lock)
             {
@@ -848,12 +848,13 @@ namespace Thalovant
             // A link that was up and dropped is waited for, briefly: see QuestionWait.
             var closedAt = Interlocked.Read(ref _closes);
             bool Stopped() => Interlocked.Read(ref _closes) != closedAt;
-            var proven = _linkProven;
+            var proven = _linkProof.Holds;
             async Task Reach(Exception cause)
             {
                 if (!QuestionWait.WorthWaitingFor(cause) || Stopped())
                     System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cause).Throw();
-                await question.OpenWait().UntilAsync(cause, Stopped, () => _linkProven = false,
+                var window = question.OpenWait();
+                await window.UntilAsync(cause, Stopped, () => _linkProof.Spent(window),
                     (budget, token) => ConnectAsync(budget, token), operationToken).ConfigureAwait(false);
             }
             // Waits for more of the reply; the session's close ends the wait, not the answer.
@@ -883,12 +884,14 @@ namespace Thalovant
                         }
                         try {
                             state.Admitted = true;
+                            question.StandInLine();
                             await _bus.EmitBusAsync(ThalovantEvents.RecognizerLoopUtterance,
                                 ThalovantContext.UtterancePayload(prompt, lang), correlatedContext, operationToken).ConfigureAwait(false);
                             break;
                         } catch (Exception error) when (error is ThalovantNotSentException
                             || (error is ThalovantNotSentCanceledException && !operationToken.IsCancellationRequested)) {
                             state.Admitted = false;
+                            question.StepOut();
                             // Only a send that wrote nothing is tried again.
                             await Reach(error).ConfigureAwait(false);
                         }
@@ -967,6 +970,7 @@ namespace Thalovant
             }
             finally
             {
+                question.LeaveLine();
                 deadline.Cancel();
                 _bus.RemoveBusHandler(handlerId);
             }

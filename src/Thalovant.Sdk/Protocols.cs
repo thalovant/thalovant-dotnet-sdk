@@ -432,130 +432,54 @@ namespace Thalovant
             return value.TrimEnd('/');
         }
 
-        /// <summary>
-        /// What precedes a URL's authority: after any leading whitespace,
-        /// <c>scheme:</c> and slashes or backslashes (none needed for a special scheme), or <c>//</c>
-        /// with no scheme.
-        /// </summary>
-        private static readonly System.Text.RegularExpressions.Regex UrlPrefix = new(
-            @"^[ \t\r\n]*(?:([A-Za-z][A-Za-z0-9+.\-]*):[/\\]*|//)",
+        // A URL reader skips control characters and spaces before a URL.
+        private const string UrlLead = @"[\x00-\x20\s]*";
+
+        private static readonly System.Text.RegularExpressions.Regex Userinfo = new(
+            "^(" + UrlLead + @"(?:[A-Za-z][A-Za-z0-9+.\-]*:)?//)[^/?#]*@",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-        /// <summary>Schemes whose authority a backslash ends, as the URL standard has it.</summary>
-        private static readonly System.Collections.Generic.HashSet<string> SpecialSchemes =
-            new(System.StringComparer.OrdinalIgnoreCase) { "http", "https", "ws", "wss", "ftp", "file" };
+        // A special scheme takes any number of slashes: https:user:pw@host is https://user:pw@host to a
+        // URL reader. Another scheme has an authority only after two: in mqtt:/zoe@host and
+        // mqtt:///topic@name the @ is in the path.
+        private static readonly System.Text.RegularExpressions.Regex LooseUserinfo = new(
+            "^(" + UrlLead + @"(?:(?:https?|wss?|ftp|file):[/\\]*|[A-Za-z][A-Za-z0-9+.\-]*:[/\\]{2}))[^/\\?#]*@",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-        /// <summary>
-        /// <paramref name="value"/> without the <c>user:password@</c> of its
-        /// authority, and nothing else.
-        /// </summary>
+        /// <summary><paramref name="value"/> without the <c>user:password@</c> of its authority.</summary>
         /// <remarks>
-        /// Only the userinfo (everything up to the last <c>@</c> of the
-        /// authority) is cut, so the host is kept as written: an IPv6 address
-        /// keeps its brackets, a port that is no number or an empty host does
-        /// not make the value unparseable (and so unredacted), a scheme-less
-        /// <c>//user:pw@host</c> loses its userinfo too, and <c>wss://host</c>
-        /// does not gain a trailing slash. A backslash ends the authority
-        /// for a special scheme (<c>http</c>, <c>https</c>, <c>ws</c>,
-        /// <c>wss</c>, <c>ftp</c>, <c>file</c>, or none written) and in
-        /// what has no <c>://</c> (<c>C:\dir\zoe@host</c> is a path); in any other
-        /// (<c>mqtt://user:pw\@host</c>) it is part of the userinfo. A copy
-        /// without tabs and newlines is read too, as the URL parsers drop them;
-        /// it only locates the credentials, and the cut is made in the original
-        /// text, so the rest stays as written. The query and the fragment are
-        /// kept as written. A value with no userinfo, or that is no URL, is
-        /// returned exactly as given. Matches thalovant-python-sdk 0.14.2's
-        /// <c>_redact_credentials</c>.
+        /// Only the userinfo is cut out, up to and with the last <c>@</c> of the authority; every other
+        /// character stays as written, so an IPv6 address keeps its brackets and a port that is no number
+        /// does not hide the credentials. Control characters before the URL do not hide them either. A URL
+        /// reader drops tabs and line breaks before it reads a URL, so the userinfo is looked for in a copy
+        /// without them and cut out of the original. The query and the fragment are not redacted. The same
+        /// rules as thalovant-python-sdk's <c>_redact_credentials</c>.
         /// </remarks>
         internal static string RedactedCredentials(string value)
         {
-            if (TryUserinfoSpan(value, out var from, out var to))
+            var flat = new System.Text.StringBuilder(value.Length);
+            var kept = new System.Collections.Generic.List<int>(value.Length);
+            for (var index = 0; index < value.Length; index++)
             {
-                return value.Remove(from, to - from);
-            }
-            if (value.IndexOfAny(new[] { '\t', '\n', '\r' }) >= 0)
-            {
-                var squeezed = new System.Text.StringBuilder(value.Length);
-                var origin = new System.Collections.Generic.List<int>(value.Length + 1);
-                for (var at = 0; at < value.Length; at++)
+                if (value[index] is '\t' or '\n' or '\r')
                 {
-                    var c = value[at];
-                    if (c == '\t' || c == '\n' || c == '\r')
-                    {
-                        continue;
-                    }
-                    squeezed.Append(c);
-                    origin.Add(at);
+                    continue;
                 }
-                if (TryUserinfoSpan(squeezed.ToString(), out from, out to))
-                {
-                    // Just after the character before each end of the span, so that a
-                    // tab after the "@" stays and one before the user goes, as above.
-                    var start = origin[from - 1] + 1;
-                    return value.Remove(start, origin[to - 1] + 1 - start);
-                }
+                flat.Append(value[index]);
+                kept.Add(index);
             }
-            return RedactedParsedCredentials(value);
-        }
-
-        /// <summary>
-        /// The span of the <c>user:password@</c> of <paramref name="value"/>'s authority, from the
-        /// authority's start to just after its last <c>@</c>. <c>/</c>, <c>?</c> and <c>#</c> end the
-        /// authority for every scheme, a backslash for a special one and where no <c>://</c> is written.
-        /// </summary>
-        private static bool TryUserinfoSpan(string value, out int from, out int to)
-        {
-            from = to = 0;
-            var prefix = UrlPrefix.Match(value);
-            if (!prefix.Success)
+            var text = flat.ToString();
+            var match = Userinfo.Match(text);
+            if (!match.Success)
             {
-                return false;
+                match = LooseUserinfo.Match(text);
             }
-            var scheme = prefix.Groups[1];
-            var special = !scheme.Success || SpecialSchemes.Contains(scheme.Value);
-            // A special scheme needs no slash (https:user:pw@host is https://user:pw@host to a URL
-            // reader); any other scheme needs at least one slash or backslash.
-            if (!special && prefix.Value.EndsWith(':'))
-            {
-                return false;
-            }
-            var backslashEnds = special || !prefix.Value.Contains("://", StringComparison.Ordinal);
-            var start = prefix.Length;
-            var end = start;
-            while (end < value.Length)
-            {
-                var c = value[end];
-                if (c == '/' || c == '?' || c == '#' || (backslashEnds && c == '\\'))
-                {
-                    break;
-                }
-                end++;
-            }
-            var at = value.Substring(start, end - start).LastIndexOf('@');
-            if (at < 0)
-            {
-                return false;
-            }
-            from = start;
-            to = start + at + 1;
-            return true;
-        }
-
-        /// <summary>
-        /// The spellings the fast path does not read but <see cref="Uri"/> accepts (for example
-        /// <c>https:/user:pw@host</c> or backslashes): when the parser finds userinfo, the URL is
-        /// returned as the parser writes it without it; anything else is returned as given. In a URI
-        /// with no authority (<c>mailto:zoe@host</c>) what the parser calls userinfo is the address.
-        /// </summary>
-        private static string RedactedParsedCredentials(string value)
-        {
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.UserInfo)
-                || !uri.GetLeftPart(UriPartial.Scheme).EndsWith("//", StringComparison.Ordinal))
+            if (!match.Success)
             {
                 return value;
             }
-            var builder = new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty };
-            return builder.Uri.ToString();
+            var from = kept[match.Groups[1].Length];
+            return value.Remove(from, kept[match.Length - 1] + 1 - from);
         }
     }
 }

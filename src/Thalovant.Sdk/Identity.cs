@@ -150,7 +150,7 @@ namespace Thalovant
             var master = Required(json, "default_master", "default_master", "defaultMaster", "hub_http_host", "host", "master");
             SiteId = Required(json, "site_id", "site_id", "siteId", "site");
             DefaultMaster = HubEndpoints.TrimTrailingSlashes(master);
-            DefaultPort = PositivePort(JsonUtil.First(json, "default_port", "defaultPort", "hub_http_port", "port"), fallback: 5679);
+            DefaultPort = Port(json, fallback: 5679);
             DefaultPath = NormalizeIdentityPath(
                 JsonUtil.OptionalString(JsonUtil.First(json, "default_path", "defaultPath", "hub_http_path", "path", "uri_path")));
             CryptoKey = JsonUtil.OptionalString(JsonUtil.First(json, "crypto_key", "cryptoKey"));
@@ -346,15 +346,23 @@ namespace Thalovant
             return value;
         }
 
-        private static int PositivePort(JsonNode? node, int fallback)
+        /// <summary>The port under the first of its spellings that holds one: a blank one hides no other.</summary>
+        private static int Port(JsonObject json, int fallback)
         {
-            var parsed = JsonUtil.GetInt(node);
-            if (parsed is null && JsonUtil.OptionalString(node) is string text
-                && int.TryParse(text, out var fromText))
+            foreach (var name in new[] { "default_port", "defaultPort", "port", "hub_http_port" })
             {
-                parsed = fromText;
+                if (!(json[name] is JsonNode node) || string.IsNullOrWhiteSpace(node.ToString()))
+                {
+                    continue;
+                }
+                if (!(JsonUtil.GetInt(node) is int port)
+                    && !int.TryParse(node.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out port))
+                {
+                    throw new ThalovantIdentityException($"Identity field must be an integer: {name}");
+                }
+                return port > 0 ? port : fallback;
             }
-            return parsed is int value && value > 0 ? value : fallback;
+            return fallback;
         }
 
         private static string NormalizeIdentityPath(string? value)

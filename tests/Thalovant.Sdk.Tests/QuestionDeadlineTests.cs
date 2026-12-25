@@ -91,7 +91,7 @@ public sealed class QuestionDeadlineTests
         var question = new QuestionBudget(Long);
         question.LeaveLine();
         Assert.True(question.HeldBack);
-        Assert.Throws<OperationCanceledException>(question.StandInLine);
+        Assert.Throws<OperationCanceledException>(() => question.StandInLine());
 
         // The same between two attempts, once a new link is up.
         var again = new QuestionBudget(Long);
@@ -106,6 +106,14 @@ public sealed class QuestionDeadlineTests
         own.StandInLine();
         own.LeaveLine();
         Assert.False(own.HeldBack);
+
+        // This SDK's own asks its place before it writes: given up in between, nothing goes out.
+        var gated = new QuestionBudget(Long);
+        gated.StandInLine(gated: true);
+        var place = SendGate.Current.Value!;
+        gated.LeaveLine();
+        Assert.True(gated.HeldBack);
+        Assert.Throws<OperationCanceledException>(place.Admit);
         QuestionBudget.StepOut();
     }
 

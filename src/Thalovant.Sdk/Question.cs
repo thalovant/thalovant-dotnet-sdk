@@ -59,10 +59,12 @@ namespace Thalovant
         /// <summary>
         /// Takes a new place in line for the connection's send lock, for one
         /// attempt at sending. Throws once the caller has stopped waiting.
+        /// <paramref name="gated"/> when the bus asks the place before it
+        /// writes, as this SDK's own transport does.
         /// </summary>
-        internal void StandInLine()
+        internal void StandInLine(bool gated = false)
         {
-            var gate = new SendGate(this);
+            var gate = new SendGate(this, gated);
             lock (_line)
             {
                 if (_left) throw new OperationCanceledException("The question was given up before it was sent.");
@@ -118,9 +120,10 @@ namespace Thalovant
         private bool _begun;
         private bool _withdrawn;
 
-        internal SendGate(QuestionBudget question)
+        internal SendGate(QuestionBudget question, bool waiting = false)
         {
             _question = question;
+            _waiting = waiting;
         }
 
         /// <summary>Waits for <paramref name="line"/>, no longer than the question may still be written.</summary>

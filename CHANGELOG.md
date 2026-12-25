@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.12
+
+- **A question cancelled between taking its place in line and waiting there leaves the link up.** 0.11.11 covered the moment before that. A `HubSession` still closed a healthy connection in this one, though nothing had been written.
+
 ## 0.11.11
 
 - **A question given up just before it joins the line leaves the link up.** 0.11.10 withdrew a question that was cancelled or out of time while it stood in line behind another message. In the short moment before that, on its first attempt or once a new link was up, a `HubSession` still closed its healthy connection, though nothing had been written. It now keeps it, and the question is never written (`QuestionBudget.LeaveLine`, `StandInLine`). Found by the automated review of #72. Test: `QuestionDeadlineTests.AQuestionGivenUpBeforeItStandsInLineIsNotWrittenAndLeavesTheLinkAlone`.

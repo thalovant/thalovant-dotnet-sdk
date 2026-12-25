@@ -1,5 +1,15 @@
 # Maintenance Report
 
+## 2026-12-25 - 0.11.12, the rest of the gap before the line
+
+Why: the automated review of the Swift port (thalovant-swift-sdk #69) found the same gap there. `SendGate` counted as waiting only once the transport called `EnterAsync`, so a question given up just before that was not marked held back.
+
+Changed: `Question.cs` (`StandInLine`, `SendGate`), `Client.cs` (`AskWithinAsync` says when the bus is this SDK's own transport, which asks the place before every write), one test case in `QuestionDeadlineTests.cs`, the evidence hashes in `contracts/sdk-parity.json`, the version. A bus of the caller's own keeps the old rule.
+
+Verification: `QuestionDeadlineTests` on net9.0, 8 tests, 0 failures. The case is tested directly on `QuestionBudget`; the moment itself was not reproduced through a session. The whole suite runs in CI. Not tried against a real hub.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: implementation, test and these notes. Oversight: task set by the owner; CI on the PR; no line-by-line human review.
+
 ## 2026-12-25 - 0.11.11, a question given up before it joins the line
 
 Why: the automated review of #72 pointed out that `QuestionBudget.LeaveLine` did nothing for a question without a place in line, so `HeldBack` stayed false and `HubSession.CallAsync` dropped a healthy client.

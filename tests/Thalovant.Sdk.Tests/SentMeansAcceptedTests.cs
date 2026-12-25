@@ -267,6 +267,30 @@ public sealed class SentMeansAcceptedTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellingOneSendOfASessionKeepsItsLink(bool reply)
+    {
+        using var hub = new LoopbackHub();
+        await using var session = new HubSession(_ => ConnectedAsync(hub), warm: false);
+        var states = new List<bool>();
+        using var watching = session.OnStateChange(states.Add);
+        using var cancelling = new CancellationTokenSource();
+        var sending = reply
+            ? session.ReplyAsync(Request(), "test.event", cancellationToken: cancelling.Token)
+            : session.EmitAsync("test.event", cancellationToken: cancelling.Token);
+        await HubReadAsync(hub, 1);
+        cancelling.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
+        // The link is every caller's, and it is still good.
+        Assert.True(session.Connected);
+        await session.EmitAsync("test.again");
+        Assert.Equal(new[] { "test.event", "test.again" }, await HubReadAsync(hub, 2));
+        Assert.Equal(1, hub.Attempts);
+        Assert.Equal(new[] { true }, states);
+    }
+
+    [Theory]
     [InlineData(1008, 200)]
     [InlineData(1005, 200)]
     [InlineData(1008, 0)]

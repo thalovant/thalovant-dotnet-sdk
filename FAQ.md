@@ -1,13 +1,13 @@
 # FAQ: thalovant-dotnet-sdk
 
 **`EmitAsync` returned. Did the hub act on the message?**
-Not necessarily. For `EmitAsync`, `ReplyAsync`, `SendUtteranceAsync`, `SendActionAsync`, `SendCodeAsync`, `PropagateAsync`, `EscalateAsync` and `BroadcastAsync` (0.11.9 and later), returning means the message was written and the hub holds the session: it accepted this client's key and password. It does not mean a skill handled the message, or that the hub let this connection send it. A refusal that arrives more than 750 ms after the handshake is not seen either. Use `AskAsync` when you need an answer.
+Not necessarily. For `EmitAsync`, `ReplyAsync`, `SendUtteranceAsync`, `SendActionAsync`, `SendCodeAsync`, `PropagateAsync`, `EscalateAsync` and `BroadcastAsync` (0.11.9 and later), returning means the message was written and the hub holds the session: it accepted this client's key and password (unless you closed the client while the send waited: it then returns at once). It does not mean a skill handled the message, or that the hub let this connection send it. A refusal that arrives more than 750 ms after the handshake is not seen either. Use `AskAsync` when you need an answer.
 
 **Why does a send throw `ThalovantClientKeyRejectedException`?**
 The hub pinned another Noise key for this connection, often because the identity file was copied without its key folder. Before 0.11.9 the same send returned and the message was lost. Connecting again cannot fix it: use the key folder the hub trusts (the error names the one in use), or pair again.
 
 **Why is the first send on a new connection slower than the next ones?**
-On a first contact (an XX handshake) a hub that accepts the key says nothing, and one that refuses it closes. The send waits for the first sign of either, at most about 850 ms after the handshake. The message itself goes out at once. Later connections use KK and do not wait.
+On a first contact (an XX handshake) a hub that accepts the key says nothing, and one that refuses it closes. The send waits for the first sign of either, usually no longer than about 850 ms after the handshake. A program starved of threads can wait longer; after about 11 seconds with no verdict the send throws a `ThalovantConnectionException`. The message itself goes out at once. Later connections use KK and do not wait.
 
 **The connection says `ready`. Is it healthy?**
 `ConnectionInfo().Phase` and `HandshakeComplete` only say this client finished its side. `HealthcheckAsync()` waits for the hub's side: it throws the refusal if there is one, and `ThalovantHealth.Confirmed` says whether the hub holds the session. Its `timeout` bounds the connect, not that short wait; a cancellation token ends both.

@@ -10,6 +10,7 @@ Still open:
 
 - `AskAsync` on a refused link throws a plain `ThalovantTimeoutException` at its deadline: its collector (`Client.cs`, `AskWithinAsync`) does not look at the link once the question is written, unless the hub announced a queue. It is an error, not a false success, but it names the wrong cause and costs the whole timeout.
 - A refusal later than 750 ms after the handshake is a drop, by the shared link-keeping contract.
+- A close with a refusal code that comes in the 60 ms or so after the 750 ms, while the link is still being looked at (`AcceptAfterWindowAsync`), reads as a refusal: this side cannot tell a close sent late from one read late. Same choice as the Node SDK.
 - `HiveMindWssTransport.SendAsync` and `EmitBusAsync` are public and return when the frame is written; documented, with `SessionConfirmed` to read.
 - If the hub resets the connection while the client writes its encrypted HELLO, `ConnectAsync` throws a connection error and not the refusal: the reader is still inside the handshake (`Transport.cs`, `HandleHandshakeAsync`).
 

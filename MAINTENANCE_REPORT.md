@@ -1,5 +1,15 @@
 # Maintenance Report
 
+## 2026-12-25 - 0.11.11, a question given up before it joins the line
+
+Why: the automated review of #72 pointed out that `QuestionBudget.LeaveLine` did nothing for a question without a place in line, so `HeldBack` stayed false and `HubSession.CallAsync` dropped a healthy client.
+
+Changed: `Question.cs` (`StandInLine`, `StepOut`, `LinkIsBack`, `LeaveLine`), `Client.cs` (`AskWithinAsync`), one test in `QuestionDeadlineTests.cs`, the evidence hashes in `contracts/sdk-parity.json`, the version. An attempt whose send failed keeps its place until a new link is up, so a link that fails a write is still dropped. A bus of the caller's own never says that it waits, so a question given up there still counts as possibly sent.
+
+Verification: `QuestionDeadlineTests` and `ReviewFollowupTests` on net9.0, 57 tests, 0 failures. The new test calls `LeaveLine` before `StandInLine` directly; the moment itself was not reproduced through a session. The whole suite runs in CI. Not tried against a real hub.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: implementation, test and these notes. Oversight: task set by the owner; CI on the PR; no line-by-line human review.
+
 ## 2026-12-25 - Review findings on merged pull requests
 
 Before: 14 automated review comments on #62, #63, #67, #68 and #69 had no answer. Each was checked against `main` (75fa376). Thirteen were still true and are fixed here, and one was fixed earlier (leading whitespace before a URL). The last rules of the Python reference (thalovant-python-sdk #135, `docs/question-deadlines-porting.md`) are ported with them: the time asked again under the send lock, newer proof of a link, bounded closes, redaction and the identity's port.

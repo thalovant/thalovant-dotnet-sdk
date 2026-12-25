@@ -52,25 +52,43 @@ namespace Thalovant
         /// <summary>What is left to write the question in: until its window ends, when one is open, else its timeout.</summary>
         internal TimeSpan SendLeft => Wait is QuestionWait wait && wait.Left < Left ? wait.Left : Left;
 
+        private readonly object _line = new object();
         private SendGate? _gate;
+        private bool _left;
 
-        /// <summary>Takes a new place in line for the connection's send lock, for one attempt at sending.</summary>
+        /// <summary>
+        /// Takes a new place in line for the connection's send lock, for one
+        /// attempt at sending. Throws once the caller has stopped waiting.
+        /// </summary>
         internal void StandInLine()
         {
             var gate = new SendGate(this);
-            Volatile.Write(ref _gate, gate);
+            lock (_line)
+            {
+                if (_left) throw new OperationCanceledException("The question was given up before it was sent.");
+                _gate = gate;
+            }
             SendGate.Current.Value = gate;
         }
 
         /// <summary>That attempt failed: what the connection sends to come back is not this question.</summary>
-        internal void StepOut()
-        {
-            Volatile.Write(ref _gate, null);
-            SendGate.Current.Value = null;
-        }
+        internal static void StepOut() => SendGate.Current.Value = null;
 
-        /// <summary>The caller stopped waiting: a question still in line is never written, and its link is left alone.</summary>
-        internal void LeaveLine() => Volatile.Read(ref _gate)?.Withdraw();
+        /// <summary>A new link is up after a failed attempt: the question is in no line now.</summary>
+        internal void LinkIsBack() { lock (_line) _gate = null; }
+
+        /// <summary>The caller stopped waiting: a question that is not being written never is, and its link is left alone.</summary>
+        internal void LeaveLine()
+        {
+            SendGate? gate;
+            lock (_line)
+            {
+                _left = true;
+                gate = _gate;
+            }
+            if (gate is null) HeldBack = true;
+            else gate.Withdraw();
+        }
 
         internal QuestionWait OpenWait() => Wait ??= new QuestionWait(Left);
 

@@ -86,6 +86,30 @@ public sealed class QuestionDeadlineTests
     }
 
     [Fact]
+    public void AQuestionGivenUpBeforeItStandsInLineIsNotWrittenAndLeavesTheLinkAlone()
+    {
+        var question = new QuestionBudget(Long);
+        question.LeaveLine();
+        Assert.True(question.HeldBack);
+        Assert.Throws<OperationCanceledException>(question.StandInLine);
+
+        // The same between two attempts, once a new link is up.
+        var again = new QuestionBudget(Long);
+        again.StandInLine();
+        QuestionBudget.StepOut();
+        again.LinkIsBack();
+        again.LeaveLine();
+        Assert.True(again.HeldBack);
+
+        // A bus of the caller's own never says it waits: the message may be out.
+        var own = new QuestionBudget(Long);
+        own.StandInLine();
+        own.LeaveLine();
+        Assert.False(own.HeldBack);
+        QuestionBudget.StepOut();
+    }
+
+    [Fact]
     public async Task NothingIsWrittenAfterTheWindowASessionHandedOver()
     {
         using var hub = new LoopbackHub();

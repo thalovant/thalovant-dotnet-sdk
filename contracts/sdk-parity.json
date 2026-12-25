@@ -20,7 +20,7 @@
     },
     "binary": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "f8f5ff1872e149a0a14cfecc9f3180ba617b1e969a52ed189c6c87934f063838",
+        "src/Thalovant.Sdk/Client.cs": "e1dbc22eeecf0f5febf53996e32a750a0e88ff320a4d4a5aa252f3b1411ae596",
         "src/Thalovant.Sdk/HiveBinary.cs": "3bb5b15b0300fc12c32196d7afdc53ab88c8f445ca1203fbbff53d3c16e72467",
         "src/Thalovant.Sdk/Transport.cs": "1b20e0c40b8451ef3477586e0382f5709b5152cc1967a80480dbac368d16212d",
         "src/Thalovant.Sdk/Wire.cs": "be690ab4aa60c7d546f15e98199739bc4f672225d35c0f185751352513d86061"
@@ -138,7 +138,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "f8f5ff1872e149a0a14cfecc9f3180ba617b1e969a52ed189c6c87934f063838",
+        "src/Thalovant.Sdk/Client.cs": "e1dbc22eeecf0f5febf53996e32a750a0e88ff320a4d4a5aa252f3b1411ae596",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a"
       },
       "reason": "CarryConversation and the client's per-session memory, run against the shared conversation vectors on net8.0 and net9.0.",
@@ -172,7 +172,7 @@
     },
     "home-link": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "f8f5ff1872e149a0a14cfecc9f3180ba617b1e969a52ed189c6c87934f063838",
+        "src/Thalovant.Sdk/Client.cs": "e1dbc22eeecf0f5febf53996e32a750a0e88ff320a4d4a5aa252f3b1411ae596",
         "src/Thalovant.Sdk/Errors.cs": "671521874f8e510a3b961ccd59937d82269a6d08ccdcf45ac7415ef2476950e3",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
         "src/Thalovant.Sdk/Home.cs": "653ae68637ddc9fed30f9155932d5691b91e794f29762d399c59129832c73675",
@@ -253,7 +253,7 @@
     },
     "mesh": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "f8f5ff1872e149a0a14cfecc9f3180ba617b1e969a52ed189c6c87934f063838",
+        "src/Thalovant.Sdk/Client.cs": "e1dbc22eeecf0f5febf53996e32a750a0e88ff320a4d4a5aa252f3b1411ae596",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a"
       },
       "reason": "OnHive over the five hive kinds, and PropagateAsync/EscalateAsync/BroadcastAsync. Run against the shared mesh vectors.",
@@ -268,7 +268,7 @@
     },
     "refusal": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "f8f5ff1872e149a0a14cfecc9f3180ba617b1e969a52ed189c6c87934f063838",
+        "src/Thalovant.Sdk/Client.cs": "e1dbc22eeecf0f5febf53996e32a750a0e88ff320a4d4a5aa252f3b1411ae596",
         "src/Thalovant.Sdk/Errors.cs": "671521874f8e510a3b961ccd59937d82269a6d08ccdcf45ac7415ef2476950e3",
         "src/Thalovant.Sdk/Refusal.cs": "dff4e8b79ceb6816b1386c9079f648e057647f472ae65aaaf5c5a74484d6a8f8",
         "src/Thalovant.Sdk/Runtime.cs": "dc2d6c76c8dc969021fc5651bef9321dbc3af5f5634728d560fc86defbf1260a",
@@ -290,7 +290,7 @@
     },
     "runtime": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "f8f5ff1872e149a0a14cfecc9f3180ba617b1e969a52ed189c6c87934f063838",
+        "src/Thalovant.Sdk/Client.cs": "e1dbc22eeecf0f5febf53996e32a750a0e88ff320a4d4a5aa252f3b1411ae596",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
         "src/Thalovant.Sdk/Runtime.cs": "dc2d6c76c8dc969021fc5651bef9321dbc3af5f5634728d560fc86defbf1260a",
         "src/Thalovant.Sdk/Session.cs": "afc316fa7f5d1bad2b70a2549751e558518b05042481f54c0807aa1acf1a2187",
@@ -315,7 +315,7 @@
     },
     "session": {
       "implementation": {
-        "src/Thalovant.Sdk/Question.cs": "a382890c0c1586fce807a6506fa5c71b7be16af4907e9b019ce77ecd0126b624",
+        "src/Thalovant.Sdk/Question.cs": "9070041a0edde8c7a95e373ecb13c3ee6941151261f7a7c7a55a2d84a3c13508",
         "src/Thalovant.Sdk/Session.cs": "afc316fa7f5d1bad2b70a2549751e558518b05042481f54c0807aa1acf1a2187"
       },
       "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The connected-client factory owns failed connection cleanup; Python performs that dial internally and retains failed retirement before replacement. HubSession also keeps a link: ConnectAsync settles a new link for 0.75 s so a close right after the handshake reads as a refusal, and RunAsync redials on the ladder and treats refusals as not yet admitted for HubSessionPolicy.RefusalGraceSeconds; run against an in-memory hub that completes the real Noise handshake. Reference 6b71813d4c50 (Python #135): one deadline and one recovery window cross the session, the client and the wait for the send lock; a question out of time or given up in line is withdrawn and its link kept (QuestionDeadlineTests).",
@@ -323,7 +323,7 @@
       "tests": {
         "tests/Thalovant.Sdk.Tests/HomeLinkSessionTests.cs": "2f2a8d0cfec8810c750d26da8971ace904a0f072141fc7974d3208e513b7092b",
         "tests/Thalovant.Sdk.Tests/HubPeer.cs": "b7ae74368cda1a2ba70a2e4f659d73d6543c214366b687a592be66ca931fbbca",
-        "tests/Thalovant.Sdk.Tests/QuestionDeadlineTests.cs": "a78e21c563477e0252a759eb278fd1987128fccb034921ac70554e29a6e9f0fc",
+        "tests/Thalovant.Sdk.Tests/QuestionDeadlineTests.cs": "02d694aec1f72f5f874981ac35332e8500eb95eaffa115be0ec9b1d869c6f4fd",
         "tests/Thalovant.Sdk.Tests/QuestionOverADroppedLinkTests.cs": "bf6f2b1c553f94d557f63b6b221120ec76bb0ca13adb6f11685754bfdbb0c6fe",
         "tests/Thalovant.Sdk.Tests/ReviewFollowupTests.cs": "f05eb7a8ea05928f45af1192f7e52e179f5e13926313f390bd29479ac825f848",
         "tests/Thalovant.Sdk.Tests/SessionInventoryTests.cs": "1575824c5def71c991a2dcb1941db63929eaa262e6456b96aa5f9d1032a97b0f"

@@ -20,7 +20,7 @@
     },
     "binary": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "26243c634e8ef38c142994e861130138d12efe52fa82e49a3799844a0bbeea51",
+        "src/Thalovant.Sdk/Client.cs": "395663475c03c113816260821d2f91b88229af00a4c1fe46eaf96f73babf3a21",
         "src/Thalovant.Sdk/HiveBinary.cs": "3bb5b15b0300fc12c32196d7afdc53ab88c8f445ca1203fbbff53d3c16e72467",
         "src/Thalovant.Sdk/Transport.cs": "2d5566b0a27587b82a54c6b18f3dc331592998288eb26d7a0a7524c71440ce1d",
         "src/Thalovant.Sdk/Wire.cs": "be690ab4aa60c7d546f15e98199739bc4f672225d35c0f185751352513d86061"
@@ -138,7 +138,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "26243c634e8ef38c142994e861130138d12efe52fa82e49a3799844a0bbeea51",
+        "src/Thalovant.Sdk/Client.cs": "395663475c03c113816260821d2f91b88229af00a4c1fe46eaf96f73babf3a21",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a"
       },
       "reason": "CarryConversation and the client's per-session memory, run against the shared conversation vectors on net8.0 and net9.0.",
@@ -172,7 +172,7 @@
     },
     "home-link": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "26243c634e8ef38c142994e861130138d12efe52fa82e49a3799844a0bbeea51",
+        "src/Thalovant.Sdk/Client.cs": "395663475c03c113816260821d2f91b88229af00a4c1fe46eaf96f73babf3a21",
         "src/Thalovant.Sdk/Errors.cs": "2536c638719386aa6dfe34c86e17c3ebe58beb0434825ddb8a87ea7f840387dc",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
         "src/Thalovant.Sdk/Home.cs": "653ae68637ddc9fed30f9155932d5691b91e794f29762d399c59129832c73675",
@@ -252,7 +252,7 @@
     },
     "mesh": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "26243c634e8ef38c142994e861130138d12efe52fa82e49a3799844a0bbeea51",
+        "src/Thalovant.Sdk/Client.cs": "395663475c03c113816260821d2f91b88229af00a4c1fe46eaf96f73babf3a21",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a"
       },
       "reason": "OnHive over the five hive kinds, and PropagateAsync/EscalateAsync/BroadcastAsync. Run against the shared mesh vectors.",
@@ -267,7 +267,7 @@
     },
     "refusal": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "26243c634e8ef38c142994e861130138d12efe52fa82e49a3799844a0bbeea51",
+        "src/Thalovant.Sdk/Client.cs": "395663475c03c113816260821d2f91b88229af00a4c1fe46eaf96f73babf3a21",
         "src/Thalovant.Sdk/Errors.cs": "2536c638719386aa6dfe34c86e17c3ebe58beb0434825ddb8a87ea7f840387dc",
         "src/Thalovant.Sdk/Refusal.cs": "dff4e8b79ceb6816b1386c9079f648e057647f472ae65aaaf5c5a74484d6a8f8",
         "src/Thalovant.Sdk/Runtime.cs": "dc2d6c76c8dc969021fc5651bef9321dbc3af5f5634728d560fc86defbf1260a",
@@ -289,7 +289,7 @@
     },
     "runtime": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "26243c634e8ef38c142994e861130138d12efe52fa82e49a3799844a0bbeea51",
+        "src/Thalovant.Sdk/Client.cs": "395663475c03c113816260821d2f91b88229af00a4c1fe46eaf96f73babf3a21",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
         "src/Thalovant.Sdk/Runtime.cs": "dc2d6c76c8dc969021fc5651bef9321dbc3af5f5634728d560fc86defbf1260a",
         "src/Thalovant.Sdk/Session.cs": "81b77d12b8f97a42a83a131698c7b8d67bbc9b2d84563ccb465592cb05d29e38",

@@ -620,7 +620,9 @@ namespace Thalovant
         /// before the hub confirmed the session. The event is never written a
         /// second time. Cancelling during the wait throws
         /// <see cref="OperationCanceledException"/>, with the event already
-        /// written; closing the client during the wait returns at once.
+        /// written, unless the hub's verdict is in by then: an accepted session
+        /// returns, and a refusal is thrown. Closing the client during the wait
+        /// returns at once.
         /// </para>
         /// <para>
         /// What returning cannot say is what the hub did with the event: one it

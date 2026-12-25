@@ -109,7 +109,8 @@ waits, it returns at once, without the hub's word.
 A hub that refuses this client's key does so by closing the connection just after the
 first handshake. The send then throws `ThalovantClientKeyRejectedException` (another
 refusal is a `ThalovantHubRefusedException`). Do not count on the message: the hub closed
-the link it came on. The SDK never sends it a second time:
+the link it came on. The hub may still have received it, so sending it again is not
+known to be safe, and the SDK never does:
 
 ```csharp
 try

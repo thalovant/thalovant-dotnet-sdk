@@ -884,7 +884,7 @@ namespace Thalovant
                         }
                         try {
                             state.Admitted = true;
-                            question.StandInLine();
+                            question.StandInLine(gated: _bus is HiveMindWssTransport);
                             await _bus.EmitBusAsync(ThalovantEvents.RecognizerLoopUtterance,
                                 ThalovantContext.UtterancePayload(prompt, lang), correlatedContext, operationToken).ConfigureAwait(false);
                             break;

@@ -891,9 +891,10 @@ namespace Thalovant
                         } catch (Exception error) when (error is ThalovantNotSentException
                             || (error is ThalovantNotSentCanceledException && !operationToken.IsCancellationRequested)) {
                             state.Admitted = false;
-                            question.StepOut();
+                            QuestionBudget.StepOut();
                             // Only a send that wrote nothing is tried again.
                             await Reach(error).ConfigureAwait(false);
+                            question.LinkIsBack();
                         }
                     }
                 } catch (OperationCanceledException) when (operationToken.IsCancellationRequested) {

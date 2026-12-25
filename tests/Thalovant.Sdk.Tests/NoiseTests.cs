@@ -72,7 +72,7 @@ namespace Thalovant.Tests
             var key = Key("psk"); var sender = new NoiseSession(new NoiseCipher(key), new NoiseCipher(key)); var receiver = new NoiseSession(new NoiseCipher(key), new NoiseCipher(key));
             var payload = Enumerable.Range(0, 130100).Select(i => (byte)(i % 251)).ToArray(); var frames = sender.Encrypt(payload);
             Assert.Equal(3, frames.Count); Assert.Null(receiver.Decrypt(frames[0])); Assert.Null(receiver.Decrypt(frames[1])); Assert.Equal(payload, receiver.Decrypt(frames[2])!.Value.Data);
-            Assert.Throws<ThalovantConnectionException>(() => sender.Encrypt(new byte[NoiseSession.MaximumMessage + 1]));
+            Assert.Throws<NoiseMessageTooLargeException>(() => sender.Encrypt(new byte[NoiseSession.MaximumMessage + 1]));
             var raw = new NoiseCipher(key); var malformed = new NoiseSession(new NoiseCipher(key), new NoiseCipher(key));
             Assert.Throws<ThalovantConnectionException>(() => malformed.Decrypt(raw.Crypt(new byte[] { 4, 1 })));
         }

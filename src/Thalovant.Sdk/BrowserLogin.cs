@@ -1044,6 +1044,9 @@ namespace Thalovant
         /// <summary>What a failed exchange's body becomes when it is not JSON.</summary>
         internal const string WithheldBody = "[withheld: the token exchange's answer was not JSON]";
 
+        /// <summary>What a body becomes when it is JSON whose text cannot be decoded.</summary>
+        internal const string UnreadableBody = "[withheld: the answer holds text that cannot be read]";
+
         /// <summary>
         /// A failed exchange's body as an error may keep it. JSON has every one of
         /// <paramref name="hidden"/>, and every token value it carries, taken out.
@@ -1197,7 +1200,7 @@ namespace Thalovant
                 // The withheld marker is the SDK's own text and holds no secret:
                 // scrubbing it could only mangle it (a one-letter code matches
                 // inside "exchange").
-                var clean = source == WithheldBody ? WithheldBody
+                var clean = source == WithheldBody || source == UnreadableBody ? source
                     : source.Length == 0 || Redactor.IsJson(source) ? redactor.ScrubBody(source) : WithheldBody;
                 return Failure(statusCode, clean, error.RetryAfter, message);
             }
@@ -1337,8 +1340,8 @@ namespace Thalovant
             /// A body with every secret taken out. JSON of any shape -- an object,
             /// an array, a bare string -- is read and written back from its clean
             /// values, keys included, so an escaped spelling goes too; a body with
-            /// nothing to take out is returned exactly as sent. Anything else is
-            /// scrubbed as text.
+            /// nothing to take out is returned exactly as sent. JSON whose text
+            /// cannot be decoded is withheld whole. Anything else is scrubbed as text.
             /// </summary>
             internal string ScrubBody(string text)
             {
@@ -1392,9 +1395,15 @@ namespace Thalovant
                     }
                     return changed ? Encoding.UTF8.GetString(buffer.ToArray()) : Scrub(text);
                 }
-                catch (Exception failure) when (failure is JsonException || failure is InvalidOperationException)
+                catch (JsonException)
                 {
-                    return Scrub(text); // Not JSON, or not readable as it: plain text.
+                    return Scrub(text); // Not JSON: plain text.
+                }
+                catch (InvalidOperationException)
+                {
+                    // JSON with text that cannot be decoded (a lone surrogate): a secret
+                    // spelled with escapes elsewhere in it would not be found.
+                    return UnreadableBody;
                 }
             }
         }

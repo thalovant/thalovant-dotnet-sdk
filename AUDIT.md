@@ -2,6 +2,15 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2026-12-25 - Fixed in 0.11.10: a session's question outlasted its timeout, and other review findings; open: factories that ignore cancellation
+
+`HubSession.CallAsync` (`Session.cs`) waited for its turn with no bound of the question's own, opened a recovery window its client knew nothing of, and dropped a healthy client when a question expired unsent. `QuestionBudget` (`Question.cs`) now carries one timeout and one window through both layers. `ReviewFollowupTests.cs` fails on the code before it. `SendGate` asks the time again under the send lock, before a nonce is used (`HiveMindWssTransport.SendCapturedAsync`); `QuestionDeadlineTests.cs`.
+
+Still open:
+
+- A client factory passed to `HubSession` must honour its `CancellationToken`. One that does not can hold a question past its timeout, and `CloseAsync` with it. `HubSession.ForIdentity` honours it.
+- A question with a timeout under about 260 ms gets no second attempt after a dropped link (`QuestionWait.UntilAsync`). Kept: it is the same in every SDK, and a pause that short has no room for a redial.
+
 ## 2026-12-24 - Fixed: a send returned on a link the hub was refusing
 
 In XXpsk2 the client's static key travels in the last handshake message, so the hub's refusal is a close that comes after this client is done. `ThalovantClient.EmitAsync` and `SendHiveAsync` (`Client.cs`) completed when the frame was written, and `HealthcheckAsync` / `DoctorAsync` (`Runtime.cs`) reported the link as good. Fixed by `PublishAsync` and `SessionVerdict`; `SentMeansAcceptedTests.cs` fails on the code before it.

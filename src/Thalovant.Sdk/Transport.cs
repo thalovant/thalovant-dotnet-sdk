@@ -667,7 +667,9 @@ namespace Thalovant
         // message from the previous connection can never use a replacement session.
         private async Task SendCapturedAsync(WebSocket socket, NoiseSession session, HiveMessage message, CancellationToken cancellationToken)
         {
-            await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var gate = SendGate.Current.Value;
+            if (gate == null) await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            else await gate.EnterAsync(_sendLock, cancellationToken).ConfigureAwait(false);
             try {
                 lock (_lock) {
                     // Cancellation before admission does not consume a Noise nonce
@@ -675,6 +677,7 @@ namespace Thalovant
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!ReferenceEquals(socket, _socket)) throw new ThalovantNotSentCanceledException("Noise connection was replaced.");
                     if (!ReferenceEquals(session, _noiseSession)) throw new ThalovantNotSentCanceledException("Noise session was replaced.");
+                    gate?.Admit();
                 }
             } catch { _sendLock.Release(); throw; }
 
@@ -698,14 +701,16 @@ namespace Thalovant
             void Complete(Exception? error)
             {
                 // A cancellation stays a cancellation: callers catch it as one.
-                if (!began && error is ThalovantConnectionException)
+                // A message too large for any connection is not worth another one.
+                if (!began && error is ThalovantConnectionException && !(error is NoiseMessageTooLargeException))
                     error = new ThalovantNotSentException(error.Message);
                 else if (!began && error is OperationCanceledException)
                     error = new ThalovantNotSentCanceledException(error.Message);
                 lock (_lock) {
                     if (completed) return;
                     completed = true;
-                    if (error != null) HandleSendFailure(socket, error);
+                    // Too large: refused before any of it was sealed, so the link is as it was.
+                    if (error != null && !(error is NoiseMessageTooLargeException)) HandleSendFailure(socket, error);
                     outcome.TrySetResult(error);
                 }
             }

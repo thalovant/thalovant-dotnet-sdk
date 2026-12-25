@@ -32,7 +32,8 @@ namespace Thalovant.Sdk.Tests
             public int BusCount { get { lock (_lock) return _bus.Count; } }
             public int FrameCount { get { lock (_lock) return _frames.Count; } }
             public async Task ConnectAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default) { cancellationToken.ThrowIfCancellationRequested(); if (ConnectAction != null) await ConnectAction(cancellationToken); Connected = true; }
-            public Task DisconnectAsync() { Connected = false; return Task.CompletedTask; }
+            public Func<Task>? DisconnectAction { get; set; }
+            public Task DisconnectAsync() { Connected = false; return DisconnectAction?.Invoke() ?? Task.CompletedTask; }
             public Guid AddBusHandler(Action<JsonObject> handler) { var id = Guid.NewGuid(); lock (_lock) _bus[id] = handler; return id; }
             public void RemoveBusHandler(Guid id) { lock (_lock) _bus.Remove(id); }
             public Guid AddQueryHandler(Action<HiveMessage> handler) { var id = Guid.NewGuid(); lock (_lock) _frames[id] = handler; return id; }

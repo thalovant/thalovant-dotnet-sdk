@@ -135,7 +135,7 @@ public sealed class Parity0142Tests {
         Assert.Equal(expected, HubEndpoints.RedactedCredentials(given));
     }
 
-    // Spellings System.Uri accepts though the fast path's authority pattern does not start there
+    // Spellings a URL parser accepts though they do not start with scheme://
     // (CodeRabbit on #62): leading whitespace, one slash, backslashes, an upper-case scheme.
     [Theory]
     [InlineData(" https://zoe:sentinel-pw@host.example/x")]
@@ -150,15 +150,15 @@ public sealed class Parity0142Tests {
         Assert.Contains("host.example", shown);
     }
 
-    // The copy without tabs and newlines only locates the credentials, and a backslash ends the
-    // authority of a special scheme only.
+    // The copy without tabs and newlines only locates the credentials. After "//" a backslash does
+    // not end the authority, whatever the scheme.
     [Theory]
     [InlineData("ht\ttps://zoe:pw@host.example/a\nb", "ht\ttps://host.example/a\nb")]
     [InlineData("https://zoe:\tpw@host.example/a\nb", "https://host.example/a\nb")]
-    [InlineData("https://zoe:pw@host.example\\path@x", "https://host.example\\path@x")]
+    [InlineData("https://zoe:pw@host.example\\path@x", "https://x")]
     [InlineData("mqtt://zoe:pw\\@host.example/x", "mqtt://host.example/x")]
     [InlineData("mqtts://zoe:pw\\@host.example", "mqtts://host.example")]
-    public void TheCutIsMadeInTheOriginalTextAndTheAuthorityEndsByScheme(string given, string expected) {
+    public void TheCutIsMadeInTheOriginalText(string given, string expected) {
         Assert.Equal(expected, HubEndpoints.RedactedCredentials(given));
     }
 

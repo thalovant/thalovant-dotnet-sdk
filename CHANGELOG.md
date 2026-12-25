@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.10
+
+Review findings on earlier pull requests that were still true.
+
+- **A question's `timeout` bounds the whole call on a `HubSession`.** Waiting for the call before it and the first reconnect did not count, so a question with a one-second timeout could take as long as the call ahead of it. It now throws `ThalovantTimeoutException` at its own time and is not sent. Closing a dead link before the question counts too; a slow close goes on in the background.
+- **A question that is still in line behind another message is never written late.** Its time was not asked again when its turn came. Out of time, past its recovery window or cancelled, it now leaves the line, and the link stays up.
+- **A question that expired before it was sent leaves the link up.** The session dropped its healthy client, and with it the conversation state. The same goes for a question whose time runs out just as the link comes back.
+- **One recovery window of 6 seconds per question.** When a session had waited for its link and the new link died before the question was written, the client waited up to 6 seconds more. It now has only what the session left. When the client spends the whole window in vain, the session's next question fails at once instead of waiting again, unless a link came up since that window opened.
+- **Closing a `HubSession` returns the part of a reply already here**, where the question threw `OperationCanceledException`. With nothing collected it still throws. Closing also ends a dial in progress (`WarmAsync`, `ConnectAsync`), instead of waiting for it.
+- **A question over the 32 MiB message limit fails once.** It was taken for a lost link and tried again on new connections for 6 seconds. No message over the limit closes the connection any more: nothing of it was written.
+- **API errors with unreadable text.** A string with a lone surrogate escape (`"\ud800"`) in an error body threw `InvalidOperationException` in place of the `ThalovantApiException`. It now counts as absent. After a failed browser sign-in, an answer with such text is left out of `Body`, because a token spelled with escapes could not be found in it.
+- **An identity's port** is the first of `default_port`, `defaultPort`, `port` and `hub_http_port` that is not blank. An empty one hid the others, and `hub_http_port` came before `port`. **A port that is no number is now refused** with `ThalovantIdentityException`; it was replaced by 5679 without a word.
+- **Redaction cuts `user:password@` and nothing else**, by the same rules as the Python SDK. The MQTT `endpoint` of an identity printed without secrets loses its `user:password@`, as `default_master` already did. `mailto:zoe@host.example` keeps its address, and `C:\Users\zoe@example.com` is no longer cut. `mqtt:///topic@name` keeps its path, and control characters before a URL no longer hide a login. A tab or line break beside the login stays. In `https://user:pw@host\path@x` everything up to the last `@` now goes, as in Python.
+
+What you may notice: a queued question can now fail at its timeout where it used to wait, and `CloseAsync` returns sooner. A client factory that ignores the cancellation token it is given can still hold both.
+
+Tests: `ReviewFollowupTests.cs`, `QuestionDeadlineTests.cs`.
+
 ## 0.11.9
 
 - **A send that returns means the hub holds the session.** After a first contact (an XX handshake) the hub refuses a client's key by closing the connection, just after this client considers the handshake done. `EmitAsync`, `ReplyAsync`, `SendUtteranceAsync`, `SendActionAsync`, `SendCodeAsync`, `PropagateAsync`, `EscalateAsync`, `BroadcastAsync`, the same sends on `ThalovantConversation`, and `HubSession.EmitAsync` / `ReplyAsync` returned as soon as the frame was written, so a message to a hub that was refusing the link was reported as sent and was lost. They now write the frame once, at once, and return when the hub is known to hold the session: it opened the link with KK, it sent a frame, or it kept the link for the 750 ms in which a close is a refusal.

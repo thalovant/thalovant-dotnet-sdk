@@ -28,6 +28,7 @@ jobs:
     needs: sdk-parity
     name: Build and publish
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     environment:
       name: nuget
       url: https://www.nuget.org/packages/Thalovant.Sdk

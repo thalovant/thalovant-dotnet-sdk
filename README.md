@@ -98,6 +98,33 @@ catch (ThalovantTimeoutException)
 }
 ```
 
+### What a send that returns means
+
+`EmitAsync`, `ReplyAsync`, `SendUtteranceAsync`, `SendActionAsync`, `SendCodeAsync`
+and the hive sends wait for no answer. When one returns, the message was written and
+the hub holds the session. It does not say what the hub did with the message: use
+`AskAsync` when you need an answer.
+
+A hub that refuses this client's key does so by closing the connection just after the
+first handshake. The send then throws `ThalovantClientKeyRejectedException` (another
+refusal is a `ThalovantHubRefusedException`), and the message was not delivered:
+
+```csharp
+try
+{
+    await client.EmitAsync("my.event");
+}
+catch (ThalovantClientKeyRejectedException refused)
+{
+    Console.WriteLine($"The hub trusts another key than the one in {refused.KeyFolder}.");
+}
+```
+
+The first send on a first contact can take up to about 850 ms longer, because a hub
+that accepts the key says nothing. `HealthcheckAsync` waits and throws the same way.
+`HiveMindWssTransport.SendAsync` and `EmitBusAsync`, the layer below, do not wait; read
+`SessionConfirmed` there.
+
 ### Sign in through the browser
 
 On a machine with a browser, sign a person in through it. The SDK listens on

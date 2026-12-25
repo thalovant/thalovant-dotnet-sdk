@@ -2,6 +2,17 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2026-12-24 - Fixed: a send returned on a link the hub was refusing
+
+In XXpsk2 the client's static key travels in the last handshake message, so the hub's refusal is a close that comes after this client is done. `ThalovantClient.EmitAsync` and `SendHiveAsync` (`Client.cs`) completed when the frame was written, and `HealthcheckAsync` / `DoctorAsync` (`Runtime.cs`) reported the link as good. Fixed by `PublishAsync` and `SessionVerdict`; `SentMeansAcceptedTests.cs` fails on the code before it.
+
+Still open:
+
+- `AskAsync` on a refused link throws a plain `ThalovantTimeoutException` at its deadline: its collector (`Client.cs`, `AskWithinAsync`) does not look at the link once the question is written, unless the hub announced a queue. It is an error, not a false success, but it names the wrong cause and costs the whole timeout.
+- A refusal later than 750 ms after the handshake is a drop, by the shared link-keeping contract.
+- `HiveMindWssTransport.SendAsync` and `EmitBusAsync` are public and return when the frame is written; documented, with `SessionConfirmed` to read.
+- If the hub resets the connection while the client writes its encrypted HELLO, `ConnectAsync` throws a connection error and not the refusal: the reader is still inside the handshake (`Transport.cs`, `HandleHandshakeAsync`).
+
 
 ## 2026-12-17 - Fixed: a question was lost to a short disconnect; open: one written to a dying link
 

@@ -98,6 +98,35 @@ internal sealed class LoopbackHub : IDisposable
     /// </summary>
     internal bool CloseAfterHandshakeSpeaks { get; set; }
 
+    /// <summary>
+    /// When set, the hub reads this many encrypted messages, the HELLO included,
+    /// without answering, and then closes with <see cref="CloseAfterHandshakeWith"/>.
+    /// That is how a refusal looks across a real network: the client's next frame
+    /// is on its way before the close arrives. A hub that closes at once would make
+    /// the write fail instead.
+    /// </summary>
+    internal int? CloseAfterReading { get; set; }
+
+    /// <summary>How long after the last of those messages the hub closes.</summary>
+    internal TimeSpan CloseDelay { get; set; } = TimeSpan.Zero;
+
+    /// <summary>When set, writes the close in place of the hub, given the connection's stream.</summary>
+    internal Action<Stream>? CloseBy { get; set; }
+
+    /// <summary>Send one encrypted frame as soon as the client's HELLO is read.</summary>
+    internal bool SpeaksAfterHello { get; set; }
+
+    private readonly List<string> _received = new List<string>();
+
+    /// <summary>What clients sent after their HELLO, in order: a bus event's type, or the kind of a hive frame.</summary>
+    internal IReadOnlyList<string> Received
+    {
+        get
+        {
+            lock (_gate) return _received.ToArray();
+        }
+    }
+
     /// <summary>The client's static key, pinned from its first XX: what KK needs, and all it accepts after.</summary>
     private byte[]? _clientKey;
 
@@ -242,6 +271,7 @@ internal sealed class LoopbackHub : IDisposable
         private readonly JsonObject _offer;
         private NoiseHandshake? _exchange;
         private NoiseSession? _session;
+        private int _read;
 
         internal Connection(LoopbackHub hub, WebSocket socket, Stream stream)
         {
@@ -338,16 +368,29 @@ internal sealed class LoopbackHub : IDisposable
             var plain = _session!.Decrypt(frame);
             if (!plain.HasValue) return false;
             var message = HiveWire.Decode(Encoding.UTF8.GetString(plain.Value.Data));
+            if (message.MsgType != "hello")
+            {
+                lock (_hub._gate) _hub._received.Add(message.MsgType == "bus" ? (string)message.Payload["type"]! : message.MsgType);
+            }
+            if (message.MsgType == "hello" && _hub.SpeaksAfterHello) await SpeakAsync(stop);
+            if (_hub.CloseAfterReading is int count)
+            {
+                if (++_read < count) return false;
+                if (_hub.CloseDelay > TimeSpan.Zero) await Task.Delay(_hub.CloseDelay, stop);
+                if (_hub.CloseBy is Action<Stream> close)
+                {
+                    close(_stream);
+                    await DrainAsync(stop);
+                }
+                else
+                {
+                    await CloseAsync(_hub.CloseAfterHandshakeWith, stop);
+                }
+                return true;
+            }
             if (message.MsgType == "hello" && _hub.CloseAfterHandshake)
             {
-                if (_hub.CloseAfterHandshakeSpeaks)
-                {
-                    var spoken = HiveWire.Encode(HiveWire.BusMessage("hub.ready", new JsonObject(), new JsonObject()));
-                    foreach (var encrypted in _session.Encrypt(Encoding.UTF8.GetBytes(spoken)))
-                    {
-                        await _socket.SendAsync(encrypted, WebSocketMessageType.Binary, true, stop);
-                    }
-                }
+                if (_hub.CloseAfterHandshakeSpeaks) await SpeakAsync(stop);
                 await CloseAsync(_hub.CloseAfterHandshakeWith, stop);
                 return true;
             }
@@ -389,26 +432,42 @@ internal sealed class LoopbackHub : IDisposable
             {
                 await _stream.WriteAsync(new byte[] { 0x88, 0x00 }, stop);
                 await _stream.FlushAsync(stop);
-                // Read on until the client closes too, as a server does after its
-                // close: ending the connection with the client's last frames
-                // unread would reset it, and the client would see a network
-                // failure rather than the close.
-                using var drained = CancellationTokenSource.CreateLinkedTokenSource(stop);
-                drained.CancelAfter(TimeSpan.FromSeconds(5));
-                var sink = new byte[4096];
-                try
-                {
-                    while (await _stream.ReadAsync(sink, drained.Token) > 0)
-                    {
-                    }
-                }
-                catch (Exception)
-                {
-                    // The client went away first.
-                }
+                await DrainAsync(stop);
                 return;
             }
             await _socket.CloseOutputAsync(status.Value, null, stop);
+        }
+
+        /// <summary>
+        /// Reads on until the client closes too, as a server does after its close:
+        /// ending the connection with the client's last frames unread would reset
+        /// it, and the client would see a network failure rather than the close.
+        /// </summary>
+        private async Task DrainAsync(CancellationToken stop)
+        {
+            using var drained = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            drained.CancelAfter(TimeSpan.FromSeconds(5));
+            var sink = new byte[4096];
+            try
+            {
+                while (await _stream.ReadAsync(sink, drained.Token) > 0)
+                {
+                }
+            }
+            catch (Exception)
+            {
+                // The client went away first.
+            }
+        }
+
+        /// <summary>One encrypted frame from the hub: proof that it holds the session.</summary>
+        private async Task SpeakAsync(CancellationToken stop)
+        {
+            var spoken = HiveWire.Encode(HiveWire.BusMessage("hub.ready", new JsonObject(), new JsonObject()));
+            foreach (var encrypted in _session!.Encrypt(Encoding.UTF8.GetBytes(spoken)))
+            {
+                await _socket.SendAsync(encrypted, WebSocketMessageType.Binary, true, stop);
+            }
         }
 
         private Task SendTextAsync(string text, CancellationToken stop) =>

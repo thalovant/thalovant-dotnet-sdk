@@ -3,7 +3,7 @@
 | Fact | Value |
 | :--- | :--- |
 | Package | Thalovant.Sdk (NuGet) |
-| Version | 0.11.6 (src/Thalovant.Sdk/Thalovant.Sdk.csproj) |
+| Version | 0.11.9 (src/Thalovant.Sdk/Thalovant.Sdk.csproj) |
 | Targets | net8.0, netstandard2.1 (Unity 2021+); tests on net8.0 and net9.0 |
 | Public surface | ThalovantClient, ThalovantControlPlane (src/Thalovant.Sdk) |
 | Sign-in | `BrowserLoginAsync` (PKCE on a loopback redirect), `InteractiveLoginAsync` (`LoginMethod.Auto`/`Browser`/`Device`), `LoginWithBrowserAsync` (device login), `LoginAsync` (password) |
@@ -13,6 +13,8 @@
 | Conformance | `contracts/conformance-results.json`, written by `THALOVANT_CONFORMANCE_OUT=... dotnet test`; browser-login: 119 cases |
 | Request origin | every URL the SDK sends to is refused off the API's origin (`ThalovantControlPlane.RequireApiOrigin`), and a redirect is an error, not followed: the SDK switches automatic redirects off on every handler it can reach and refuses an injected `HttpClient` for credential-bearing requests. A terminal `HttpMessageHandler` of the caller's own that follows redirects by itself is outside both |
 | Silent ask | `ThalovantNoReplyException` (a `ThalovantTimeoutException`): the hub finished (`ovos.utterance.handled` / `hive.query.complete`) and spoke nothing; `HubSession` keeps its link. No finish, no speech and no failure event by the deadline: plain `ThalovantTimeoutException`; a silent turn's conversation state is kept |
+| Fire-and-forget sends | returning means written, and the hub holds the session (0.11.9): KK handshake, a frame from the hub, or 750 ms without a close (`SessionVerdict.cs`, `ThalovantClient.PublishAsync`); a refusal throws `ThalovantClientKeyRejectedException` (after XX) or `ThalovantHubRefusedException` |
+| Health | `HealthcheckAsync` throws a refusal; `ThalovantHealth.Confirmed`, `HiveMindWssTransport.SessionConfirmed` (0.11.9); `Ok` needs `Confirmed` |
 | API errors | `ThalovantApiException`: `StatusCode`, `ErrorCode`, `Detail` (the body's `detail`, else its `message`, 0.11.4), `Fields` (0.11.3; a list at the top wins even when empty), `RetryAfter`, `Problem` (a copy per read), `Body`; `Message` and `ToString()` never carry what a 422 echoed (`Errors.cs`) |
 | 429 | `ThalovantRateLimitedException` (0.11.3), still a `ThalovantApiException`; wait in `RetryAfter` |
 | Who is signed in | `GetProfileAsync()` -> `GET /v1/users/profile` (0.11.3) |

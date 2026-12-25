@@ -274,7 +274,7 @@ namespace Thalovant
             }
         }
 
-        private async Task CleanupAsync() { if (_retired != null) { await _retired.CloseAsync().ConfigureAwait(false); _retired = null; } }
+        private async Task CleanupAsync() { if (_retired != null) { await _retired.RetireAsync().ConfigureAwait(false); _retired = null; } }
         private async Task DropAsync()
         {
             bool dropped;
@@ -555,6 +555,11 @@ namespace Thalovant
                 return await client.AskWithinAsync(text, left, lang, context, sessionId, requestId, replySettle, emptyReplyWait, linked.Token, !timeout.HasValue).ConfigureAwait(false);
             }, cancellationToken, Remaining);
         }
+
+        /// <summary>
+        /// <see cref="ThalovantClient.EmitAsync"/> on this session: returns when the
+        /// hub holds the session the event was written on, and throws its refusal.
+        /// </summary>
         public async Task EmitAsync(string eventType, JsonObject? data = null, JsonObject? context = null, CancellationToken cancellationToken = default) { await CallAsync(async client => { await client.EmitAsync(eventType, data, context, cancellationToken).ConfigureAwait(false); return true; }, cancellationToken).ConfigureAwait(false); }
 
         /// <summary>
@@ -593,7 +598,7 @@ namespace Thalovant
                 handler,
                 timeout);
 
-        public async Task CloseAsync() { lock (_state) { _closed = true; } _closing.Cancel(); await _busy.WaitAsync().ConfigureAwait(false); try { await DropAsync().ConfigureAwait(false); lock (_state) { _listeners.Clear(); } } finally { _busy.Release(); } }
+        public async Task CloseAsync() { ThalovantClient? held; lock (_state) { _closed = true; held = _client; } _closing.Cancel(); held?.HangUp(); await _busy.WaitAsync().ConfigureAwait(false); try { await DropAsync().ConfigureAwait(false); lock (_state) { _listeners.Clear(); } } finally { _busy.Release(); } }
         public ValueTask DisposeAsync() => new ValueTask(CloseAsync());
     }
     public sealed class OriginAttempt

@@ -19,13 +19,31 @@ namespace Thalovant
     }
     public sealed class ThalovantHealth
     {
+        /// <summary>Whether the link was open.</summary>
         public bool Connected { get; }
+
+        /// <summary>
+        /// Whether this client had finished its side of the handshake. After an XX
+        /// handshake that is before the hub has judged this client's key: see
+        /// <see cref="Confirmed"/>.
+        /// </summary>
         public bool HandshakeComplete { get; }
+
+        /// <summary>
+        /// Whether the hub was known to hold the session: the handshake was KK, the
+        /// hub had sent a frame under the session's keys, or the link had stayed up
+        /// for 750 ms after the handshake.
+        /// </summary>
+        public bool Confirmed { get; }
         public bool TransportAlive { get; }
         public ThalovantConnectionInfo Connection { get; }
-        public bool Ok => Connected && HandshakeComplete && TransportAlive && Connection.LastError == null;
+        public bool Ok => Connected && HandshakeComplete && Confirmed && TransportAlive && Connection.LastError == null;
+
+        /// <summary>A snapshot that takes a finished handshake for a confirmed session.</summary>
         public ThalovantHealth(bool connected, bool handshakeComplete, bool transportAlive, ThalovantConnectionInfo connection)
-        { Connected = connected; HandshakeComplete = handshakeComplete; TransportAlive = transportAlive; Connection = connection; }
+            : this(connected, handshakeComplete, transportAlive, connection, confirmed: handshakeComplete) { }
+        public ThalovantHealth(bool connected, bool handshakeComplete, bool transportAlive, ThalovantConnectionInfo connection, bool confirmed)
+        { Connected = connected; HandshakeComplete = handshakeComplete; TransportAlive = transportAlive; Connection = connection; Confirmed = confirmed; }
     }
     public sealed class ThalovantDoctorCheck
     {
@@ -52,17 +70,57 @@ namespace Thalovant
     {
         private bool RuntimeConnected => _bus is IHiveMindRuntimeStatus status ? status.Connected : _connected;
         private bool RuntimeHandshakeComplete => _bus is IHiveMindRuntimeStatus status ? status.HandshakeComplete : _connected;
+        /// <summary>
+        /// The link as it is this instant, without connecting or waiting. The phase
+        /// <c>ready</c> says this client finished the handshake; right after an XX
+        /// handshake the hub may still refuse the link.
+        /// <see cref="HealthcheckAsync"/> waits for the hub's side.
+        /// </summary>
         public ThalovantConnectionInfo ConnectionInfo() => new ThalovantConnectionInfo(
             Transport?.LastError != null ? "error" : RuntimeConnected && RuntimeHandshakeComplete ? "ready" : RuntimeConnected ? "handshake" : "idle",
             Transport?.LastError == null ? null : "HiveMind WSS connection failed.");
         public async Task<ThalovantConnectionInfo> ConnectWithInfoAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
         { await ConnectAsync(timeout, cancellationToken).ConfigureAwait(false); return ConnectionInfo(); }
-        /// <summary>Authenticated transport snapshot, not a guarantee of every hub skill's health.</summary>
+        /// <summary>
+        /// Connects if needed and returns the state of a link the hub holds. It is an
+        /// authenticated transport snapshot, not a guarantee of every hub skill's health.
+        /// </summary>
+        /// <remarks>
+        /// On a link just opened with XX this waits for the hub to send a frame, keep
+        /// the link for the 750 ms refusal window, or close it (see
+        /// <see cref="EmitAsync"/>). Throws
+        /// <see cref="ThalovantClientKeyRejectedException"/> or
+        /// <see cref="ThalovantHubRefusedException"/> when the hub refused the link:
+        /// that is no state to poll again. A link that dropped any other way is in the
+        /// snapshot, which is then not <see cref="ThalovantHealth.Ok"/>, and so is one
+        /// that looks up while the hub has not confirmed it.
+        /// <paramref name="timeout"/> bounds the connect, not that wait;
+        /// <paramref name="cancellationToken"/> ends both.
+        /// </remarks>
         public async Task<ThalovantHealth> HealthcheckAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
         {
             await ConnectAsync(timeout, cancellationToken).ConfigureAwait(false);
-            return new ThalovantHealth(RuntimeConnected, RuntimeHandshakeComplete, RuntimeConnected, ConnectionInfo());
+            if (!(_bus is ISessionBus bus))
+                return new ThalovantHealth(RuntimeConnected, RuntimeHandshakeComplete, RuntimeConnected, ConnectionInfo());
+            if (bus.Session is SessionVerdict session)
+            {
+                await VerdictAsync(session, Volatile.Read(ref _hungUp).Task, cancellationToken).ConfigureAwait(false);
+                // The hub's verdict stands, whoever cancels meanwhile.
+                if (session.Refusal() is ThalovantHubRefusedException refusal) throw refusal;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            var link = bus.LinkState;
+            var info = ConnectionInfo();
+            if (link.Connected && link.HandshakeComplete && !link.Confirmed && info.LastError == null)
+                info = new ThalovantConnectionInfo(info.Phase, "The hub has not confirmed this session.");
+            return new ThalovantHealth(link.Connected, link.HandshakeComplete, link.Connected, info, link.Confirmed);
         }
+
+        /// <summary>
+        /// Checks the identity, the endpoint and the connection, and reports each. A
+        /// hub that refuses the link is the failed <c>connect</c> check, with the
+        /// refusal as its detail. It connects and waits as <see cref="HealthcheckAsync"/> does.
+        /// </summary>
         public async Task<ThalovantDoctorReport> DoctorAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
         {
             var checks = new List<ThalovantDoctorCheck> {
@@ -72,6 +130,7 @@ namespace Thalovant
                 var health = await HealthcheckAsync(timeout, cancellationToken).ConfigureAwait(false);
                 checks.Add(new ThalovantDoctorCheck("connect", health.Ok, "Authenticated WSS transport state."));
             } catch (OperationCanceledException) { throw; }
+              catch (ThalovantHubRefusedException refusal) { checks.Add(new ThalovantDoctorCheck("connect", false, refusal.Message)); }
               catch (Exception) { checks.Add(new ThalovantDoctorCheck("connect", false, "Authenticated WSS connection failed.")); }
             return new ThalovantDoctorReport(checks);
         }
@@ -149,6 +208,10 @@ namespace Thalovant
             } finally { Retire(); }
         }
 
+        /// <summary>
+        /// Sends an action as an utterance, without waiting for a reply. Returns when the
+        /// hub holds the session it was written on, as <see cref="EmitAsync"/> does.
+        /// </summary>
         public Task SendActionAsync(string payload, string? title = null, string lang = "en-us", JsonObject? context = null,
             string? sessionId = null, string? requestId = null, CancellationToken cancellationToken = default)
         {
@@ -157,6 +220,10 @@ namespace Thalovant
             var input = new JsonObject { ["kind"] = "action", ["title"] = title, ["payload"] = prompt };
             return SendUtteranceAsync(prompt, lang, MergeRuntimeContext(context, new JsonObject { ["input"] = input }), sessionId, requestId, cancellationToken);
         }
+        /// <summary>
+        /// Sends a code as an utterance, without waiting for a reply. Returns when the hub
+        /// holds the session it was written on, as <see cref="EmitAsync"/> does.
+        /// </summary>
         public Task SendCodeAsync(string value, string kind = "code", string? label = null, string lang = "en-us", JsonObject? context = null,
             string? sessionId = null, string? requestId = null, CancellationToken cancellationToken = default)
         {

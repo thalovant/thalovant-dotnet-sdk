@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.9
+
+- **A send that returns means the hub holds the session.** After a first contact (an XX handshake) the hub refuses a client's key by closing the connection, just after this client considers the handshake done. `EmitAsync`, `ReplyAsync`, `SendUtteranceAsync`, `SendActionAsync`, `SendCodeAsync`, `PropagateAsync`, `EscalateAsync`, `BroadcastAsync`, the same sends on `ThalovantConversation`, and `HubSession.EmitAsync` / `ReplyAsync` returned as soon as the frame was written, so a message to a hub that was refusing the link was reported as sent and was lost. They now write the frame once, at once, and return when the hub is known to hold the session: it opened the link with KK, it sent a frame, or it kept the link for the 750 ms in which a close is a refusal.
+- **What they throw now:** `ThalovantClientKeyRejectedException` when the hub refused this client's key, `ThalovantHubRefusedException` for another refusal, `ThalovantConnectionException` when the link ended otherwise before the hub confirmed the session. The message is never written twice. Closing the client during the wait returns quietly; cancelling throws `OperationCanceledException`, with the message already written.
+- **Visible change:** the first send on a link just opened with XX takes up to about 850 ms longer when the hub stays silent. A link opened with KK, one the hub has spoken on, and one past the window add no wait. `ConnectAsync`, `AskAsync` and `QueryAsync` keep their timing.
+- **`HealthcheckAsync` and `DoctorAsync` wait for the same thing.** `HealthcheckAsync` throws the refusal, where it returned a snapshot with `Ok` true; a link that dropped otherwise is a snapshot that is not `Ok`. `DoctorAsync` fails its `connect` check with the refusal as the detail.
+- **New:** `ThalovantHealth.Confirmed` and `HiveMindWssTransport.SessionConfirmed` say whether the hub is known to hold the session; `HandshakeComplete` and the `ready` phase only say this client finished the handshake. `ThalovantHealth.Ok` needs `Confirmed`. A snapshot built with the old constructor is judged as before.
+- `IntentsAsync` and the other intent queries on a refused link throw the refusal instead of a timeout.
+- Not changed: `HiveMindWssTransport.SendAsync` and `EmitBusAsync`, the layer below, still return when the frame is written. An `AskAsync` on a refused link still ends as a timeout.
+- Same rule as thalovant-python-sdk #134. Tests: `tests/Thalovant.Sdk.Tests/SentMeansAcceptedTests.cs`, `SessionVerdictTests.cs`.
+
 ## 0.11.8
 
 - `AskAsync` normally waits 12 seconds. Only a matching recovery notice before any answer grants up to 45 additional seconds once. An explicit `timeout` or cancellation still limits the call. The client never repeats the command.

@@ -196,6 +196,12 @@ namespace Thalovant
         private volatile bool _linkProven;
         // How many times the client has been closed; a change ends a question's wait.
         private long _closes;
+        // Completed, and replaced, each time the caller closes the client: the
+        // sends waiting for the hub's verdict on their session are over then.
+        private TaskCompletionSource<bool> _hungUp = NewHangUp();
+
+        private static TaskCompletionSource<bool> NewHangUp() =>
+            new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly HashSet<string> _activeAskIds = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> _activeQueryIds = new HashSet<string>(StringComparer.Ordinal);
 
@@ -302,6 +308,16 @@ namespace Thalovant
             return new ThalovantClient(ThalovantIdentity.FromFile(path), hubProtocol);
         }
 
+        /// <summary>
+        /// Connects, or returns at once when the link is up.
+        /// </summary>
+        /// <remarks>
+        /// Returning means this client finished the handshake. After an XX
+        /// handshake (the first connection with a key, or a key the hub has not
+        /// pinned) the hub may still refuse it by closing: <see cref="EmitAsync"/>
+        /// and the other sends wait for that, and <see cref="HealthcheckAsync"/>
+        /// tells it.
+        /// </remarks>
         public async Task ConnectAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
         {
             lock (_lock)
@@ -320,7 +336,22 @@ namespace Thalovant
             _linkProven = true;
         }
 
-        public async Task CloseAsync()
+        public Task CloseAsync()
+        {
+            // Now, not when the teardown is done: a send that waits for the hub's
+            // verdict is told the caller hung up as soon as the caller does.
+            HangUp();
+            return RetireAsync();
+        }
+
+        /// <summary>Ends the waits of the sends already written, quietly: the caller is closing.</summary>
+        internal void HangUp() => Interlocked.Exchange(ref _hungUp, NewHangUp()).TrySetResult(true);
+
+        /// <summary>
+        /// Takes the link down without the caller having asked for it (a session
+        /// dropping a broken client): a send still waiting is told its link ended.
+        /// </summary>
+        internal async Task RetireAsync()
         {
             Interlocked.Increment(ref _closes);
             _linkProven = false;
@@ -391,12 +422,18 @@ namespace Thalovant
             return new ThalovantSubscription(() => frames.RemoveQueryHandler(id));
         }
 
-        /// <summary>Sends an event across the hive; every node sees it once.</summary>
+        /// <summary>
+        /// Sends an event across the hive; every node sees it once. Returns when the
+        /// hub holds the session it was written on, as <see cref="EmitAsync"/> does.
+        /// </summary>
         public Task PropagateAsync(string eventType, JsonObject? data = null, JsonObject? context = null,
                                    CancellationToken cancellationToken = default) =>
             SendHiveAsync("propagate", eventType, data, context, cancellationToken);
 
-        /// <summary>Sends an event up to the parent node.</summary>
+        /// <summary>
+        /// Sends an event up to the parent node. Returns when the hub holds the
+        /// session it was written on, as <see cref="EmitAsync"/> does.
+        /// </summary>
         public Task EscalateAsync(string eventType, JsonObject? data = null, JsonObject? context = null,
                                   CancellationToken cancellationToken = default) =>
             SendHiveAsync("escalate", eventType, data, context, cancellationToken);
@@ -408,8 +445,10 @@ namespace Thalovant
         /// a client that sends one without them is not answered with an error --
         /// it is disconnected for misbehaviour. Nothing here can check first: a
         /// hub's HELLO carries its public key, peer name and node id, and
-        /// nothing about what this client may do, so a refusal arrives as a
-        /// closed socket on the next read.
+        /// nothing about what this client may do, so a refusal of the broadcast
+        /// arrives as a closed socket on the next read. What returning says is
+        /// what it says for <see cref="EmitAsync"/>: the hub holds the session, not
+        /// that it allowed the broadcast.
         /// </summary>
         public Task BroadcastAsync(string eventType, JsonObject? data = null, JsonObject? context = null,
                                    CancellationToken cancellationToken = default) =>
@@ -435,7 +474,90 @@ namespace Thalovant
                     ["context"] = ContextWithIdentityMetadata(context ?? new JsonObject()),
                 },
             };
-            await frames.SendQueryFrameAsync(new HiveMessage(kind, payload: inner), cancellationToken).ConfigureAwait(false);
+            var frame = new HiveMessage(kind, payload: inner);
+            await PublishAsync(frame, () => frames.SendQueryFrameAsync(frame, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+
+        private Task PublishBusAsync(string type, JsonObject data, JsonObject context, CancellationToken cancellationToken) =>
+            PublishAsync(HiveWire.BusMessage(type, data, context),
+                () => _bus.EmitBusAsync(type, data, context, cancellationToken), cancellationToken);
+
+        /// <summary>
+        /// Writes one fire-and-forget frame, then waits until the hub is known to
+        /// hold the session it went out on.
+        /// </summary>
+        /// <remarks>
+        /// The handshake ending on this side is not the hub accepting it: after XX
+        /// the hub's refusal is a close that reaches this client after the frame is
+        /// on the wire, and nothing reads it if the send has returned. The frame
+        /// goes out first, so a hub that accepts gets it without delay, and it is
+        /// never written twice: the hub may have taken the first one. On a session
+        /// the hub is known to hold there is no wait.
+        /// </remarks>
+        /// <param name="message">The frame to write.</param>
+        /// <param name="plain">The write, on a bus that cannot say what became of a session.</param>
+        /// <param name="cancellationToken">Ends the write while it is queued, and the wait after it.</param>
+        private async Task PublishAsync(HiveMessage message, Func<Task> plain, CancellationToken cancellationToken)
+        {
+            if (!(_bus is ISessionBus bus))
+            {
+                await plain().ConfigureAwait(false);
+                return;
+            }
+            // Both are taken hold of before the write: the write can finish, the
+            // refusal be read and the caller close the client, all before this
+            // looks again.
+            var hungUp = Volatile.Read(ref _hungUp).Task;
+            var (session, written) = bus.Send(message, cancellationToken);
+            try
+            {
+                await written.ConfigureAwait(false);
+            }
+            catch (Exception error) when (session != null)
+            {
+                // The close that refuses the session can win the race against the
+                // write. Why the link stopped is the answer, once its reader has
+                // taken the close in.
+                await VerdictAsync(session, hungUp, cancellationToken).ConfigureAwait(false);
+                if (session.Refusal() is ThalovantHubRefusedException refused) throw refused;
+                // Neither the caller's cancellation nor its close: the link failed under the write.
+                var linkEnded = session.Outcome == SessionOutcome.Dropped
+                    || (session.Outcome == SessionOutcome.Abandoned && !hungUp.IsCompleted);
+                if (linkEnded && !cancellationToken.IsCancellationRequested
+                    && (error is System.Net.WebSockets.WebSocketException || error is System.IO.IOException || error is OperationCanceledException))
+                    throw new ThalovantConnectionException(LinkEndedUnconfirmed, error);
+                throw;
+            }
+            if (session is null) return;
+            await VerdictAsync(session, hungUp, cancellationToken).ConfigureAwait(false);
+            var outcome = session.Outcome;
+            if (outcome == SessionOutcome.Accepted) return;
+            // The hub's verdict stands, whoever cancels or closes meanwhile.
+            if (session.Refusal() is ThalovantHubRefusedException refusal) throw refusal;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (outcome != SessionOutcome.Dropped && hungUp.IsCompleted) return;
+            throw new ThalovantConnectionException(outcome is null
+                ? "The hub did not confirm the session in time; the message may not have reached it."
+                : LinkEndedUnconfirmed);
+        }
+
+        private const string LinkEndedUnconfirmed =
+            "The hub link closed right after the handshake, before the hub had confirmed the session; the message may not have reached it.";
+
+        /// <summary>The longest a send waits for the hub's verdict; a test shortens it.</summary>
+        internal TimeSpan VerdictWaitLimit { get; set; } = SessionVerdict.WaitLimit;
+
+        /// <summary>
+        /// Returns once <paramref name="session"/> is settled, the caller closed the
+        /// client or cancelled, or the wait reached its limit. Never throws: the
+        /// caller reads the verdict, and running out of time is not acceptance.
+        /// </summary>
+        private async Task VerdictAsync(SessionVerdict session, Task hungUp, CancellationToken cancellationToken)
+        {
+            if (session.Settled.IsCompleted || hungUp.IsCompleted || cancellationToken.IsCancellationRequested) return;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            await Task.WhenAny(session.Settled, hungUp, Task.Delay(VerdictWaitLimit, limit.Token)).ConfigureAwait(false);
+            limit.Cancel();
         }
 
         /// <summary>
@@ -478,7 +600,34 @@ namespace Thalovant
             return new ThalovantSubscription(() => bus.RemoveBusHandler(id));
         }
 
-        /// <summary>Emits a bus event to the hub.</summary>
+        /// <summary>Emits a bus event to the hub, without waiting for an answer to it.</summary>
+        /// <remarks>
+        /// <para>
+        /// Returning means two things: the event was written to the link, and the
+        /// hub holds the session it was written on. The second is not a given on a
+        /// link opened a moment ago: after an XX handshake (the first connection
+        /// with a key, or a key the hub has not pinned) the hub's refusal arrives
+        /// only as a close, after this client is done. So until the hub has sent
+        /// anything on such a link, this waits for the close, or for the 750 ms
+        /// after the handshake in which a close is still a refusal. A link past
+        /// that, one the hub has spoken on, and one opened with KK add no wait.
+        /// </para>
+        /// <para>
+        /// Throws <see cref="ThalovantClientKeyRejectedException"/> when the hub
+        /// refused this client's key, <see cref="ThalovantHubRefusedException"/> for
+        /// any other refusal of the credentials, and
+        /// <see cref="ThalovantConnectionException"/> when the link ended otherwise
+        /// before the hub confirmed the session. The event is never written a
+        /// second time. Cancelling during the wait throws
+        /// <see cref="OperationCanceledException"/>, with the event already
+        /// written; closing the client during the wait returns at once.
+        /// </para>
+        /// <para>
+        /// What returning cannot say is what the hub did with the event: one it
+        /// drops or denies afterwards looks the same here. Use
+        /// <see cref="AskAsync"/> when an answer matters.
+        /// </para>
+        /// </remarks>
         public async Task EmitAsync(
             string eventType,
             JsonObject? data = null,
@@ -488,7 +637,7 @@ namespace Thalovant
             if (eventType != ThalovantEvents.RecognizerLoopUtterance)
             {
                 await ConnectAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                await _bus.EmitBusAsync(
+                await PublishBusAsync(
                     eventType,
                     data ?? new JsonObject(),
                     ContextWithIdentityMetadata(context ?? new JsonObject()),
@@ -511,7 +660,7 @@ namespace Thalovant
             // deadline; a missing one ends a question the hub never refused.
             await ConnectAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
             RecordUntrackedSend();
-            await _bus.EmitBusAsync(
+            await PublishBusAsync(
                 eventType,
                 data ?? new JsonObject(),
                 ContextWithIdentityMetadata(context ?? new JsonObject()),
@@ -590,7 +739,10 @@ namespace Thalovant
             Transport?.RefusalAfterHandshake()
             ?? new ThalovantHubRefusedException("The hub closed the link right after the handshake: it does not accept these credentials, or not yet.");
 
-        /// <summary>Sends an utterance without waiting for a reply.</summary>
+        /// <summary>
+        /// Sends an utterance without waiting for a reply. Returns when the hub holds
+        /// the session it was written on, as <see cref="EmitAsync"/> does.
+        /// </summary>
         public Task SendUtteranceAsync(
             string text,
             string lang = "en-us",

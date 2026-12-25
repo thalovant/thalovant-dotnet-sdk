@@ -1,5 +1,17 @@
 # Maintenance Report
 
+## 2026-12-24 - A send that returns means the hub holds the session
+
+Before: `EmitAsync` and the other sends that wait for no answer returned when the frame was written. On a first contact the hub refuses a client's key by closing just after this client considers the handshake done, so a message to a hub that was refusing the link was reported as sent and was lost. `HealthcheckAsync` and `DoctorAsync` called the same link healthy.
+
+Changed: `SessionVerdict.cs` (new: one object per session, settled once), `Transport.cs` (settles it: KK, a frame that decrypts, the refusal window, or the end of the link), `Client.cs` (`PublishAsync`: write once, then wait for the verdict of the session it was written on), `Runtime.cs` (health and doctor, `ThalovantHealth.Confirmed`), `Session.cs` (a session dropping a broken client is not the caller hanging up; closing the session ends a wait at once). Version 0.11.9.
+
+"Still open after 750 ms" is decided after the socket's reader had its turn: a starved thread pool makes the timer and the hub's close due together, and the timer alone accepted a refused link in every run of the test that starves it. One prompt look after the timer was not enough either: in about 1 run in 50 it began just before the stall ended and finished with it. It now takes three prompt looks in a row (60 ms); 60 starved runs then gave the refusal every time.
+
+Verification: `SentMeansAcceptedTests.cs` runs every send against a loopback hub that completes the real Noise handshake, reads the message and then closes (1008, and no status). On `main` (8c6da4f) 47 of its first 53 cases fail, among them all 24 sends and all 8 health and doctor cases; the 6 that pass pin what must not change. With the fix all 53 pass, and so do 2 added in review, which fail without their fix (a cancelled send keeps the session's link), as do the 19 cases of `SessionVerdictTests.cs`. The classes that use the changed files were run on net9.0 (535 passed, 0 failed); the full suite and net8.0 run in CI. Python's `check-sdk-parity.py --consumer thalovant-dotnet-sdk` passes. Not tried against a real hub, on Unity, or on Windows outside CI.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: implementation, tests and these notes, ported from the Python change (thalovant-python-sdk #134). Oversight: task delegated by the owner; CI and automated review on the PR; merged by someone other than the agent that wrote it.
+
 ## 2026-12-17: records Python reference 3518b4993cd9
 
 Changed: `contracts/sdk-parity.json` only. In the Python SDK a connection attempt no longer holds the session's lock, so a redial that hangs blocks neither later questions nor `close()` (thalovant-python-sdk #131). Read, not reproduced: `WarmAsync`, `ConnectAsync` and `RunAsync` hold `_busy` across `EnsureAsync`, and `CallAsync` and `CloseAsync` wait for it with no bound of the question's own (`Session.cs`). No code change in this entry; it is listed for a follow-up.

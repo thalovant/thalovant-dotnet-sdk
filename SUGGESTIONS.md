@@ -48,4 +48,10 @@
 - **Proposal:** the hub remembers the `request_id` of each utterance it dispatched for a minute and drops a repeat, and says so in its HELLO; only then may the SDKs resend a written question.
 - **Impact:** medium effort, hub and all SDKs; closes the remaining case.
 
+## End a question at once when the hub refuses the link
+
+- **Problem:** `AskAsync` on a link the hub refuses waits out its whole timeout and reports a timeout (see `AUDIT.md`, 2026-12-24).
+- **Proposal:** after the question is written, let the session's `SessionVerdict` fail the collector when it settles as refused. Do the same for a drop only if the shared contract says so: an answer may still come after a reconnect.
+- **Impact:** small; the person sees the real cause in under a second.
+
 **Managed hub recovery.** Keep the late-answer and cancellation checks when changing request deadlines.

@@ -274,7 +274,7 @@ namespace Thalovant
             }
         }
 
-        private async Task CleanupAsync() { if (_retired != null) { await _retired.CloseAsync().ConfigureAwait(false); _retired = null; } }
+        private async Task CleanupAsync() { if (_retired != null) { await _retired.RetireAsync().ConfigureAwait(false); _retired = null; } }
         private async Task DropAsync()
         {
             bool dropped;
@@ -525,7 +525,7 @@ namespace Thalovant
             return made!;
         }
 
-        private async Task<T> CallAsync<T>(Func<ThalovantClient, Task<T>> call, CancellationToken cancellationToken, Func<TimeSpan>? questionRemaining = null)
+        private async Task<T> CallAsync<T>(Func<ThalovantClient, Task<T>> call, CancellationToken cancellationToken, Func<TimeSpan>? questionRemaining = null, bool send = false)
         {
             await _busy.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
@@ -536,7 +536,10 @@ namespace Thalovant
                     : await EnsureForQuestionAsync(questionRemaining, cancellationToken).ConfigureAwait(false);
                 // A refusal, or a request handled with nothing to say: either one is
                 // the hub answering, which proves a live, authenticated session.
-                try { return await call(client).ConfigureAwait(false); } catch (ThalovantRuntimeException) { throw; } catch (ThalovantNoReplyException) { throw; } catch { await DropAsync().ConfigureAwait(false); throw; }
+                // A send its caller gave up on leaves the link as it was: a frame
+                // already being written is finished, and the wait after it is only
+                // that caller's.
+                try { return await call(client).ConfigureAwait(false); } catch (ThalovantRuntimeException) { throw; } catch (ThalovantNoReplyException) { throw; } catch (OperationCanceledException) when (send && cancellationToken.IsCancellationRequested && client.LinkUp) { throw; } catch { await DropAsync().ConfigureAwait(false); throw; }
             }
             finally { _busy.Release(); }
         }
@@ -555,7 +558,12 @@ namespace Thalovant
                 return await client.AskWithinAsync(text, left, lang, context, sessionId, requestId, replySettle, emptyReplyWait, linked.Token, !timeout.HasValue).ConfigureAwait(false);
             }, cancellationToken, Remaining);
         }
-        public async Task EmitAsync(string eventType, JsonObject? data = null, JsonObject? context = null, CancellationToken cancellationToken = default) { await CallAsync(async client => { await client.EmitAsync(eventType, data, context, cancellationToken).ConfigureAwait(false); return true; }, cancellationToken).ConfigureAwait(false); }
+
+        /// <summary>
+        /// <see cref="ThalovantClient.EmitAsync"/> on this session: returns when the
+        /// hub holds the session the event was written on, and throws its refusal.
+        /// </summary>
+        public async Task EmitAsync(string eventType, JsonObject? data = null, JsonObject? context = null, CancellationToken cancellationToken = default) { await CallAsync(async client => { await client.EmitAsync(eventType, data, context, cancellationToken).ConfigureAwait(false); return true; }, cancellationToken, send: true).ConfigureAwait(false); }
 
         /// <summary>
         /// <see cref="ThalovantClient.ReplyAsync"/> on this session: answers a
@@ -575,7 +583,7 @@ namespace Thalovant
                 await held.ReplyAsync(request, messageType, data, context, cancellationToken).ConfigureAwait(false);
                 return;
             }
-            await CallAsync(async client => { await client.ReplyAsync(request, messageType, data, context, cancellationToken).ConfigureAwait(false); return true; }, cancellationToken).ConfigureAwait(false);
+            await CallAsync(async client => { await client.ReplyAsync(request, messageType, data, context, cancellationToken).ConfigureAwait(false); return true; }, cancellationToken, send: true).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -593,7 +601,7 @@ namespace Thalovant
                 handler,
                 timeout);
 
-        public async Task CloseAsync() { lock (_state) { _closed = true; } _closing.Cancel(); await _busy.WaitAsync().ConfigureAwait(false); try { await DropAsync().ConfigureAwait(false); lock (_state) { _listeners.Clear(); } } finally { _busy.Release(); } }
+        public async Task CloseAsync() { ThalovantClient? held; lock (_state) { _closed = true; held = _client; } _closing.Cancel(); held?.HangUp(); await _busy.WaitAsync().ConfigureAwait(false); try { await DropAsync().ConfigureAwait(false); lock (_state) { _listeners.Clear(); } } finally { _busy.Release(); } }
         public ValueTask DisposeAsync() => new ValueTask(CloseAsync());
     }
     public sealed class OriginAttempt

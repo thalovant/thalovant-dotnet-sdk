@@ -116,7 +116,7 @@ namespace Thalovant
     /// Application frames are authenticated binary Noise frames; legacy and
     /// plaintext application frames are rejected.
     /// </summary>
-    public sealed class HiveMindWssTransport : IDisposable, IHiveMindBus, IHiveMindRuntimeStatus, IHiveMindQueryBus
+    public sealed class HiveMindWssTransport : IDisposable, IHiveMindBus, IHiveMindRuntimeStatus, IHiveMindQueryBus, ISessionBus
     {
         public ThalovantIdentity Identity { get; }
         public string UserAgent { get; }
@@ -149,6 +149,12 @@ namespace Thalovant
         /// after that is a refusal.
         /// </summary>
         private bool _heardFromHub;
+
+        /// <summary>
+        /// The hub's verdict on the session last opened; null while a dial has not
+        /// finished its handshake. A session that ended keeps its own object.
+        /// </summary>
+        private SessionVerdict? _verdict;
 
         private static TaskCompletionSource<bool> Ended()
         {
@@ -213,9 +219,11 @@ namespace Thalovant
         /// <see cref="ThalovantClientKeyRejectedException"/> when it refused this
         /// client's own key, otherwise a plain refusal.
         /// </summary>
-        internal ThalovantHubRefusedException RefusalAfterHandshake()
+        internal ThalovantHubRefusedException RefusalAfterHandshake() => RefusalAfterHandshake(ClosedKeyRejected);
+
+        private ThalovantHubRefusedException RefusalAfterHandshake(bool keyRejected)
         {
-            if (!ClosedKeyRejected)
+            if (!keyRejected)
             {
                 return new ThalovantHubRefusedException(
                     "The hub closed the link right after the handshake: it does not accept these credentials, or not yet.");
@@ -281,6 +289,12 @@ namespace Thalovant
             }
         }
 
+        /// <summary>
+        /// Whether this client has finished its side of the handshake. After an XX
+        /// handshake (the first connection with a key, or a key the hub has not
+        /// pinned) that is before the hub has judged the key: see
+        /// <see cref="SessionConfirmed"/>.
+        /// </summary>
         public bool HandshakeComplete
         {
             get
@@ -288,6 +302,38 @@ namespace Thalovant
                 lock (_lock)
                 {
                     return _handshakeComplete;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether the hub is known to hold the live session: the handshake was
+        /// KK, the hub has sent a frame under the session's keys, or the link
+        /// stayed up for the refusal window (750 ms) after the handshake. False
+        /// right after an XX handshake, while the hub may still refuse the link by
+        /// closing it, and whenever no session is up.
+        /// </summary>
+        public bool SessionConfirmed => ((ISessionBus)this).LinkState.Confirmed;
+
+        (bool Connected, bool HandshakeComplete, bool Confirmed) ISessionBus.LinkState
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return (_connected, _handshakeComplete,
+                        _connected && _handshakeComplete && _verdict?.Outcome == SessionOutcome.Accepted);
+                }
+            }
+        }
+
+        SessionVerdict? ISessionBus.Session
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _verdict;
                 }
             }
         }
@@ -427,6 +473,8 @@ namespace Thalovant
                 _closedRefused = false;
                 _closedKeyRejected = false;
                 _heardFromHub = false;
+                // The session before keeps its own verdict; this dial has none yet.
+                _verdict = null;
                 _attemptPattern = null;
                 _forceXX = forceXX;
                 _lastError = null;
@@ -556,6 +604,9 @@ namespace Thalovant
                 receiveCancellation = _receiveCancellation;
                 _socket = null;
                 _receiveCancellation = null;
+                // A socket that already holds the hub's close is settled by its
+                // reader, which is about to hand the close over.
+                if (socket is null || socket.State != WebSocketState.CloseReceived) _verdict?.Abandon();
                 ResetSession();
                 _handshakeGate.Fail(new OperationCanceledException("HiveMind WSS disconnected."));
             }
@@ -585,6 +636,12 @@ namespace Thalovant
 
         // -- Sending ---------------------------------------------------------
 
+        /// <summary>
+        /// Writes one frame. Completing means it was written, not that the hub
+        /// holds the session: right after an XX handshake the hub may still be
+        /// refusing it (<see cref="SessionConfirmed"/>).
+        /// <see cref="ThalovantClient"/>'s sends wait for that; this does not.
+        /// </summary>
         public Task SendAsync(HiveMessage message, bool encrypt = true, CancellationToken cancellationToken = default)
         {
             if (!encrypt) throw new ThalovantConnectionException("Plaintext application messages are forbidden by HiveMind v3.");
@@ -593,6 +650,16 @@ namespace Thalovant
                 var session = _noiseSession ?? throw new ThalovantNotSentException("Noise handshake is incomplete.");
                 if (!_handshakeComplete) throw new ThalovantNotSentException("Noise handshake is incomplete.");
                 return SendCapturedAsync(socket, session, message, cancellationToken);
+            }
+        }
+
+        (SessionVerdict? Session, Task Written) ISessionBus.Send(HiveMessage message, CancellationToken cancellationToken)
+        {
+            // One lock for both, so the verdict is that of the session the frame goes out on.
+            lock (_lock) {
+                var session = _verdict;
+                try { return (session, SendAsync(message, cancellationToken: cancellationToken)); }
+                catch (Exception error) { return (session, Task.FromException(error)); }
             }
         }
 
@@ -638,7 +705,7 @@ namespace Thalovant
                 lock (_lock) {
                     if (completed) return;
                     completed = true;
-                    if (error != null) HandleSocketFailure(socket, error);
+                    if (error != null) HandleSendFailure(socket, error);
                     outcome.TrySetResult(error);
                 }
             }
@@ -672,6 +739,7 @@ namespace Thalovant
             }
         }
 
+        /// <summary>Writes one bus message; see <see cref="SendAsync"/> for what completing means.</summary>
         public Task EmitBusAsync(string type, JsonObject data, JsonObject context, CancellationToken cancellationToken = default)
         {
             return SendAsync(HiveWire.BusMessage(type, data, context), cancellationToken: cancellationToken);
@@ -740,6 +808,7 @@ namespace Thalovant
                             // Any frame that decrypts is the hub speaking under this
                             // session's keys -- a chunk of a larger message included.
                             _heardFromHub = true;
+                            _verdict?.Accept();
                             if (!decoded.HasValue) continue;
                             // The Noise framing marks each frame JSON or not. One
                             // marked binary is a WIRE-1 frame -- how a hub answers
@@ -764,7 +833,23 @@ namespace Thalovant
             {
                 HandleSocketFailure(socket, exception);
             }
+            finally
+            {
+                // Nothing reads this socket any more, so nothing else could tell
+                // whoever still waits how its session ended.
+                VerdictOf(socket)?.End(refused: false);
+            }
         }
+
+        /// <summary>
+        /// The verdict of the session each socket carried: a close is read after
+        /// the transport may have moved on, and whoever wrote on that session is
+        /// still owed how it ended.
+        /// </summary>
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<WebSocket, SessionVerdict> _verdicts =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<WebSocket, SessionVerdict>();
+
+        private SessionVerdict? VerdictOf(WebSocket socket) => _verdicts.TryGetValue(socket, out var verdict) ? verdict : null;
 
         // Call only while holding _lock. Identity checks and the mutations they
         // authorize must be atomic with respect to disconnect and replacement.
@@ -776,8 +861,20 @@ namespace Thalovant
         private void HandleSocketClosed(WebSocket socket, WebSocketCloseStatus? status, ThalovantConnectionException error)
         {
             lock (_lock) {
-                if (!ReferenceEquals(socket, _socket)) return;
-                var complete = _handshakeComplete;
+                var verdict = VerdictOf(socket);
+                var code = status.HasValue ? (int)status.Value : 1005;
+                // A close before the hub was known to hold the session: with a
+                // refusal code it is the hub's answer to the credentials, however
+                // late this side came to read it.
+                var unconfirmed = verdict != null && verdict.Outcome is null && RefusalCloseCodes.Contains(code);
+                if (!ReferenceEquals(socket, _socket))
+                {
+                    verdict?.End(unconfirmed);
+                    return;
+                }
+                // A session whose write failed first is no longer "complete", but
+                // its handshake was.
+                var complete = _handshakeComplete || verdict != null;
                 // A close frame with no status is 1005; the close's own time,
                 // counted from the end of the handshake, decides the window.
                 long? after = complete
@@ -785,9 +882,10 @@ namespace Thalovant
                     : (long?)null;
                 // ClientWebSocket reports a close's code with the close itself,
                 // so the code is never late here.
-                var refused = CloseRefuses(status.HasValue ? (int)status.Value : 1005, after, codeLateMs: 0, afterAuthenticatedFrame: _heardFromHub);
+                var refused = unconfirmed || CloseRefuses(code, after, codeLateMs: 0, afterAuthenticatedFrame: _heardFromHub);
                 _closedRefused = refused;
                 _closedKeyRejected = refused && complete && _attemptPattern == "XXpsk2";
+                verdict?.End(refused);
                 ResetSession();
                 if (!complete)
                 {
@@ -798,9 +896,40 @@ namespace Thalovant
             }
         }
 
+        /// <summary>How long the reader gets, after a write failed, to hand over the close that explains it.</summary>
+        private static readonly TimeSpan CloseAfterFailedWrite = TimeSpan.FromSeconds(1);
+
+        /// <summary>
+        /// A write failed. While the hub has not confirmed the session, its refusal
+        /// may be on the socket, unread: the link is down at once, but the reader
+        /// keeps the socket until it has read why.
+        /// </summary>
+        private void HandleSendFailure(WebSocket socket, Exception error)
+        {
+            lock (_lock) {
+                var verdict = VerdictOf(socket);
+                if (verdict is null || verdict.Outcome != null || !ReferenceEquals(socket, _socket)
+                    || !(error is WebSocketException || error is IOException)) {
+                    HandleSocketFailure(socket, error);
+                    return;
+                }
+                ResetSession();
+                _lastError = error.Message;
+                _ = ReapAsync();
+                async Task ReapAsync()
+                {
+                    using var over = new CancellationTokenSource();
+                    await Task.WhenAny(verdict.Settled, Task.Delay(CloseAfterFailedWrite, over.Token)).ConfigureAwait(false);
+                    over.Cancel();
+                    HandleSocketFailure(socket, error);
+                }
+            }
+        }
+
         private void HandleSocketFailure(WebSocket socket, Exception error)
         {
             lock (_lock) {
+                VerdictOf(socket)?.End(refused: false);
                 if (!ReferenceEquals(socket, _socket)) return;
                 ResetSession();
                 try { socket.Abort(); }
@@ -907,6 +1036,7 @@ namespace Thalovant
             }
             if (!completing) return;
             NoiseSession session;
+            SessionVerdict verdict;
             lock (_lock) {
                 RequireSocket(socket);
                 if (!ReferenceEquals(state, _noiseHandshake)) throw new OperationCanceledException("Noise handshake was replaced.");
@@ -925,7 +1055,63 @@ namespace Thalovant
                 RequireSocket(socket);
                 _handshakeComplete = true;
                 _handshakeCompletedAt = Stopwatch.GetTimestamp();
+                var keyRejected = _attemptPattern == "XXpsk2";
+                _verdict = verdict = new SessionVerdict(() => RefusalAfterHandshake(keyRejected));
+                _verdicts.AddOrUpdate(socket, verdict);
+                // The hub could only answer KK with the key it pinned for this
+                // client and the password, so it holds the session already. After
+                // XX its verdict on the key it was shown last is still to come,
+                // and comes only as a close.
+                if (!keyRejected) verdict.Accept();
                 _handshakeGate.Open();
+            }
+            if (verdict.Outcome is null) _ = Task.Run(() => AcceptAfterWindowAsync(socket, verdict));
+        }
+
+        /// <summary>One look at the link after the refusal window: this wait, then these turns of the thread pool.</summary>
+        private const int LookMs = 20;
+        private const int LookTurns = 8;
+
+        /// <summary>How many looks in a row must find the link open.</summary>
+        private const int Looks = 3;
+
+        /// <summary>A look that took longer than this was held up, and so may the reader have been.</summary>
+        private const int PromptLookMs = 100;
+
+        /// <summary>
+        /// Counts the session as held once the hub has kept the link through the
+        /// refusal window and the reader has had its turn since.
+        /// </summary>
+        /// <remarks>
+        /// "Still open" is only true once the socket has been read. When the thread
+        /// pool is starved, or the whole process is held (a debugger, a suspended
+        /// machine), the window's timer and a close the hub sent long before become
+        /// due together, in any order. So the window's end only starts the looks:
+        /// each is a short wait and a few turns of the pool, queued behind whatever
+        /// the reader was waiting for. A look that was itself held up proves
+        /// nothing, and the count starts again. One prompt look proves nothing
+        /// either: it can begin just before a hold ends and finish with it, before
+        /// the reader ran. The looks after it cannot. A socket that is no longer
+        /// open by then has the hub's close: the reader settles the verdict, not
+        /// this.
+        /// </remarks>
+        private async Task AcceptAfterWindowAsync(WebSocket socket, SessionVerdict verdict)
+        {
+            using var over = new CancellationTokenSource();
+            var settled = verdict.Settled;
+            await Task.WhenAny(settled, Monotonic.QuietlyAsync(TimeSpan.FromMilliseconds(RefusalSettleMs), over.Token)).ConfigureAwait(false);
+            var prompt = 0;
+            while (prompt < Looks && !settled.IsCompleted)
+            {
+                var look = Stopwatch.StartNew();
+                await Task.WhenAny(settled, Monotonic.QuietlyAsync(TimeSpan.FromMilliseconds(LookMs), over.Token)).ConfigureAwait(false);
+                for (var turn = 0; turn < LookTurns; turn++) await Task.Yield();
+                prompt = look.ElapsedMilliseconds > PromptLookMs ? 0 : prompt + 1;
+            }
+            over.Cancel();
+            lock (_lock)
+            {
+                if (ReferenceEquals(verdict, _verdict) && _handshakeComplete && socket.State == WebSocketState.Open) verdict.Accept();
             }
         }
     }

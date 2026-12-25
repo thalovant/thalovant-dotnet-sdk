@@ -455,9 +455,10 @@ namespace Thalovant
         /// keeps its brackets, a port that is no number or an empty host does
         /// not make the value unparseable (and so unredacted), a scheme-less
         /// <c>//user:pw@host</c> loses its userinfo too, and <c>wss://host</c>
-        /// does not gain a trailing slash. A backslash ends the authority only
+        /// does not gain a trailing slash. A backslash ends the authority
         /// for a special scheme (<c>http</c>, <c>https</c>, <c>ws</c>,
-        /// <c>wss</c>, <c>ftp</c>, <c>file</c>, or none written); for any other
+        /// <c>wss</c>, <c>ftp</c>, <c>file</c>, or none written) and in
+        /// what has no <c>://</c> (<c>C:\dir\zoe@host</c> is a path); in any other
         /// (<c>mqtt://user:pw\@host</c>) it is part of the userinfo. A copy
         /// without tabs and newlines is read too, as the URL parsers drop them;
         /// it only locates the credentials, and the cut is made in the original
@@ -500,7 +501,7 @@ namespace Thalovant
         /// <summary>
         /// The span of the <c>user:password@</c> of <paramref name="value"/>'s authority, from the
         /// authority's start to just after its last <c>@</c>. <c>/</c>, <c>?</c> and <c>#</c> end the
-        /// authority for every scheme, a backslash only for a special one.
+        /// authority for every scheme, a backslash for a special one and where no <c>://</c> is written.
         /// </summary>
         private static bool TryUserinfoSpan(string value, out int from, out int to)
         {
@@ -518,12 +519,13 @@ namespace Thalovant
             {
                 return false;
             }
+            var backslashEnds = special || !prefix.Value.Contains("://", StringComparison.Ordinal);
             var start = prefix.Length;
             var end = start;
             while (end < value.Length)
             {
                 var c = value[end];
-                if (c == '/' || c == '?' || c == '#' || (special && c == '\\'))
+                if (c == '/' || c == '?' || c == '#' || (backslashEnds && c == '\\'))
                 {
                     break;
                 }

@@ -578,6 +578,9 @@ namespace Thalovant
                 // already being written is finished, and the wait after it is only
                 // that caller's.
                 try { return await call(client).ConfigureAwait(false); } catch (ThalovantRuntimeException) { throw; } catch (ThalovantNoReplyException) { throw; } catch (OperationCanceledException) when (send && cancellationToken.IsCancellationRequested && client.LinkUp) { throw; }
+                // Nothing was sent and the link is up: it stays, for the calls beside and after this one.
+                catch when (question?.HeldBack == true && client.LinkUp) { throw; }
+                catch (NoiseMessageTooLargeException) when (client.LinkUp) { throw; }
                 catch
                 {
                     // The client waited a whole window in vain; the session does not wait another.
@@ -604,8 +607,12 @@ namespace Thalovant
             return CallAsync(client =>
             {
                 var left = question.Left;
-                // It ran out since CallAsync looked: a timeout, not a bad argument.
-                if (question.Spent && left <= TimeSpan.Zero) left = TimeSpan.FromMilliseconds(1);
+                if (question.Spent && left <= TimeSpan.Zero)
+                {
+                    // It ran out since CallAsync looked.
+                    question.HeldBack = true;
+                    throw NotSentInTime();
+                }
                 return client.AskWithinAsync(text, left, lang, context, sessionId, requestId,
                     replySettle, emptyReplyWait, cancellationToken, !timeout.HasValue, _closing.Token, question);
             }, cancellationToken, question);

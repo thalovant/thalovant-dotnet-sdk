@@ -30,6 +30,7 @@ namespace Thalovant
     {
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly TimeSpan _whole;
+        private volatile bool _heldBack;
 
         internal QuestionBudget(TimeSpan whole)
         {
@@ -44,6 +45,9 @@ namespace Thalovant
 
         /// <summary>The window for getting the link back; null until the link first fails this question.</summary>
         internal QuestionWait? Wait { get; private set; }
+
+        /// <summary>The question's time passed before it was written; that says nothing against the link.</summary>
+        internal bool HeldBack { get => _heldBack; set => _heldBack = value; }
 
         internal QuestionWait OpenWait() => Wait ??= new QuestionWait(Left);
 

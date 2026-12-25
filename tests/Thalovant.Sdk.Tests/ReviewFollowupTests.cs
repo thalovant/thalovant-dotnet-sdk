@@ -139,16 +139,48 @@ public sealed class ReviewFollowupTests
     }
 
     [Fact]
-    public async Task AQuestionTooLargeForAnyLinkIsTriedOnce()
+    public async Task AQuestionWhoseWindowEndsAsTheLinkComesBackLeavesTheLinkUp()
+    {
+        var clock = new Stopwatch();
+        var first = new RuntimeTests.Fake();
+        first.EmitAction = _ => { first.Deliver("speak", "one", "q1"); return Task.CompletedTask; };
+        // Up again inside the window, ready to write only after it.
+        var second = new RuntimeTests.Fake { ConnectAction = token => Task.Delay(1500, token) };
+        second.EmitAction = _ => { second.Deliver("speak", "three", "q3"); return Task.CompletedTask; };
+        var links = 0;
+        await using var session = new HubSession(_ =>
+        {
+            if (clock.IsRunning && clock.Elapsed < TimeSpan.FromSeconds(5)) throw new ThalovantConnectionException("The hub is away.");
+            return Task.FromResult(RuntimeTests.Client(++links == 1 ? first : second));
+        }, warm: false);
+        Assert.Equal("one", (await session.AskAsync("first", requestId: "q1")).Text);
+        first.EmitAction = _ => throw new System.IO.IOException("gone");
+        await Assert.ThrowsAsync<System.IO.IOException>(() => session.EmitAsync("drops the link"));
+
+        clock.Start();
+        await Assert.ThrowsAsync<ThalovantConnectionException>(() => session.AskAsync("second", TimeSpan.FromSeconds(25)));
+        Assert.Empty(second.Emitted);
+        Assert.True(session.Connected, "the link that came back was dropped");
+        Assert.Equal("three", (await session.AskAsync("third", requestId: "q3")).Text);
+        Assert.Equal(2, links);
+    }
+
+    [Fact]
+    public async Task AQuestionTooLargeForAnyLinkIsTriedOnceAndLeavesTheLinkUp()
     {
         using var hub = new LoopbackHub();
-        var client = hub.Client(new HubPeer.Store());
-        await client.ConnectAsync(TimeSpan.FromSeconds(15));
+        var store = new HubPeer.Store();
+        await using var session = new HubSession(async token =>
+        {
+            var client = hub.Client(store);
+            await client.ConnectAsync(TimeSpan.FromSeconds(15), token);
+            return client;
+        }, warm: false);
         await Assert.ThrowsAnyAsync<ThalovantConnectionException>(() =>
-            client.AskAsync(new string('a', 33 * 1024 * 1024), TimeSpan.FromSeconds(25)));
-        Assert.Equal(1, hub.Attempts);
+            session.AskAsync(new string('a', 33 * 1024 * 1024), TimeSpan.FromSeconds(25)));
         Assert.Equal(0, hub.Questions);
-        await client.CloseAsync();
+        await session.EmitAsync("still.here");
+        Assert.Equal(1, hub.Attempts);
     }
 
     // -- Closing the session -------------------------------------------------
@@ -210,6 +242,17 @@ public sealed class ReviewFollowupTests
     }
 
     [Fact]
+    public void ASignInBodyThatCannotBeReadKeepsNoEscapedSecret()
+    {
+        const string body = "{\"fields\":[\"\\ud800\"],\"echo\":\"tok\\u0065nABC\"}";
+        var clean = ThalovantControlPlane.CleanExchangeBody(body, new[] { "tokenABC" });
+        Assert.Equal(ThalovantControlPlane.UnreadableBody, clean);
+        var error = ThalovantControlPlane.WithoutSecrets(new ThalovantApiException("refused", 400, body), "tokenABC");
+        Assert.Equal(400, error.StatusCode);
+        Assert.Equal(ThalovantControlPlane.UnreadableBody, error.Body);
+    }
+
+    [Fact]
     public void AnIdentityWithoutSecretsShowsNoLoginInItsBrokerAddress()
     {
         var identity = ThalovantIdentity.FromJson("""
@@ -228,6 +271,10 @@ public sealed class ReviewFollowupTests
     // An address, not a login.
     [InlineData("mailto:zoe@host.example", "mailto:zoe@host.example")]
     [InlineData("mailto:zoe@host.example?subject=caf\u00e9", "mailto:zoe@host.example?subject=caf\u00e9")]
+    // No "://": a path, not a URL.
+    [InlineData(@"C:\Users\zoe@example.com", @"C:\Users\zoe@example.com")]
+    [InlineData(@"mqtt:\\zoe:pw@host.example", @"mqtt:\\host.example")]
+    [InlineData(@"mqtt://zoe:p\w@host.example", "mqtt://host.example")]
     public void RedactionCutsTheUserinfoAndNothingBesideIt(string given, string expected)
     {
         Assert.Equal(expected, HubEndpoints.RedactedCredentials(given));

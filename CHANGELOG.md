@@ -5,12 +5,12 @@
 Review findings on earlier pull requests that were still true.
 
 - **A question's `timeout` bounds the whole call on a `HubSession`.** Waiting for the call before it and the first reconnect did not count, so a question with a one-second timeout could take as long as the call ahead of it. It now throws `ThalovantTimeoutException` at its own time and is not sent.
-- **A question that expired before it was sent leaves the link up.** The session dropped its healthy client, and with it the conversation state.
+- **A question that expired before it was sent leaves the link up.** The session dropped its healthy client, and with it the conversation state. The same goes for a question whose time runs out just as the link comes back.
 - **One recovery window of 6 seconds per question.** When a session had waited for its link and the new link died before the question was written, the client waited up to 6 seconds more. It now has only what the session left. When the client spends the whole window in vain, the session's next question fails at once instead of waiting again.
 - **Closing a `HubSession` returns the part of a reply already here**, where the question threw `OperationCanceledException`. With nothing collected it still throws. Closing also ends a dial in progress (`WarmAsync`, `ConnectAsync`), instead of waiting for it.
-- **A question over the 32 MiB message limit fails once.** It was taken for a lost link and tried again on new connections for 6 seconds.
-- **API errors with unreadable text.** A string with a lone surrogate escape (`"\ud800"`) in an error body threw `InvalidOperationException` in place of the `ThalovantApiException`. It now counts as absent.
-- **Redaction.** The MQTT `endpoint` of an identity printed without secrets loses its `user:password@`, as `default_master` already did. `mailto:zoe@host.example` keeps its address. When a URL holds tabs or newlines, a tab right after the `@` stays and one right before the user goes.
+- **A question over the 32 MiB message limit fails once.** It was taken for a lost link and tried again on new connections for 6 seconds. No message over the limit closes the connection any more: nothing of it was written.
+- **API errors with unreadable text.** A string with a lone surrogate escape (`"\ud800"`) in an error body threw `InvalidOperationException` in place of the `ThalovantApiException`. It now counts as absent. After a failed browser sign-in, an answer with such text is left out of `Body`, because a token spelled with escapes could not be found in it.
+- **Redaction.** The MQTT `endpoint` of an identity printed without secrets loses its `user:password@`, as `default_master` already did. `mailto:zoe@host.example` keeps its address, and `C:\Users\zoe@example.com` is no longer cut. When a URL holds tabs or newlines, a tab right after the `@` stays and one right before the user goes.
 
 What you may notice: a queued question can now fail at its timeout where it used to wait, and `CloseAsync` returns sooner. A client factory that ignores the cancellation token it is given can still hold both.
 

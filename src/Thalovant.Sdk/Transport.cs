@@ -706,7 +706,8 @@ namespace Thalovant
                 lock (_lock) {
                     if (completed) return;
                     completed = true;
-                    if (error != null) HandleSendFailure(socket, error);
+                    // Too large: refused before any of it was sealed, so the link is as it was.
+                    if (error != null && !(error is NoiseMessageTooLargeException)) HandleSendFailure(socket, error);
                     outcome.TrySetResult(error);
                 }
             }

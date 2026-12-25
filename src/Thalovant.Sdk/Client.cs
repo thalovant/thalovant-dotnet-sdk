@@ -877,7 +877,10 @@ namespace Thalovant
                     while (true) {
                         operationToken.ThrowIfCancellationRequested();
                         if (question.Wait is QuestionWait wait && (wait.Expired || Stopped()))
+                        {
+                            question.HeldBack = !Stopped();
                             throw new ThalovantConnectionException("The link to the hub did not come back in time to send the question.");
+                        }
                         try {
                             state.Admitted = true;
                             await _bus.EmitBusAsync(ThalovantEvents.RecognizerLoopUtterance,

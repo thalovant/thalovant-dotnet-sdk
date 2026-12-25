@@ -3,7 +3,7 @@
 | Fact | Value |
 | :--- | :--- |
 | Package | Thalovant.Sdk (NuGet) |
-| Version | 0.11.9 (src/Thalovant.Sdk/Thalovant.Sdk.csproj) |
+| Version | 0.11.10 (src/Thalovant.Sdk/Thalovant.Sdk.csproj) |
 | Targets | net8.0, netstandard2.1 (Unity 2021+); tests on net8.0 and net9.0 |
 | Public surface | ThalovantClient, ThalovantControlPlane (src/Thalovant.Sdk) |
 | Sign-in | `BrowserLoginAsync` (PKCE on a loopback redirect), `InteractiveLoginAsync` (`LoginMethod.Auto`/`Browser`/`Device`), `LoginWithBrowserAsync` (device login), `LoginAsync` (password) |
@@ -20,10 +20,10 @@
 | Who is signed in | `GetProfileAsync()` -> `GET /v1/users/profile` (0.11.3) |
 | Parity reference | 0.11.4 acknowledges `1c4d9d53a07d` (Python main `4c1bf61`, 0.14.2); `docs/0.14.2-porting.md` there is the brief; `intercom` stays not applicable (no intercom route, so nothing to scrub) |
 | Unreachable API | `ThalovantApiUnreachableException` carries no `InnerException` (0.11.4): the transport error can hold the request |
-| Redacted URLs | `ToJsonObject()` cuts only `user:password@` from every URL string, host as written, scheme-less `//user:pw@host` included, no trailing slash added (0.11.4; `HubEndpoints.RedactedCredentials`) |
+| Redacted URLs | `ThalovantIdentity.ToJsonObject()`, `MqttBrokerCredentials.ToJsonObject()` (0.11.10) and `BootstrapIdentityResult.ToJsonObject()` cut `user:password@` by default; `HubDataPlaneEndpoints.ToJsonObject()` only with `redactCredentials: true`. Only the userinfo goes: host as written, scheme-less `//user:pw@host` included, no trailing slash added (0.11.4; `HubEndpoints.RedactedCredentials`) |
 | Parity audit | 2026-12-14: every capability acknowledged against `e1c20e173380`; report `SmartGic/audit/SDK_PARITY_2026-12-14.md` |
 | Chat apps (`/v1/bridges`) | not covered (`chat-apps` not applicable); see the Python, Node, Go or Rust SDK or the MCP server |
 | Release | merge to `main` with release-relevant changes -> `auto-release.yml` |
 - Serialization (0.11.1): secret properties of `ThalovantIdentity` (`AccessKey`, `Password`, `CryptoKey`, `DefaultMaster`, ...), `MqttBrokerCredentials`, `BootstrapIdentityResult`, `ThalovantControlPlane` (`AccessToken`), `DeviceAuthorization` (`DeviceCode`, `Raw`), `DeviceLoginResult` (`AccessToken`, `Raw`) and `NativeSignIn` (`State`, `Verifier`) carry `[JsonIgnore, IgnoreDataMember]`. Persist an identity with `ThalovantIdentity.ToJsonObject(includeSecrets: true)` (also on `MqttBrokerCredentials` and `BootstrapIdentityResult`); for the others read the property on purpose (`authorization.DeviceCode`, `login.AccessToken`).
 
-**Managed hub recovery.** `AskAsync` normally waits 12 seconds. Only a matching recovery notice before any answer grants up to 45 additional seconds once. An explicit `timeout` or cancellation still limits the call. The client never repeats the command.
+**Managed hub recovery.** `AskAsync` normally waits 12 seconds. Only a matching recovery notice before any answer grants up to 45 additional seconds once. An explicit `timeout` or cancellation still limits the call. On a `HubSession` that includes waiting for the call before it and connecting: a question whose `timeout` passes first is not sent. The client never repeats the command.

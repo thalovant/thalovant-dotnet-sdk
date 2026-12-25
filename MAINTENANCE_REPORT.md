@@ -1,5 +1,17 @@
 # Maintenance Report
 
+## 2026-12-25 - Review findings on merged pull requests
+
+Before: 14 automated review comments on #62, #63, #67, #68 and #69 had no answer. Each was checked against `main` (75fa376). Twelve were still true and are fixed here, one was fixed earlier (leading whitespace before a URL, `UrlPrefix` in `Protocols.cs`), and one asks for a change the Python reference needs first (`mqtt:///topic@name`).
+
+Changed: `Question.cs` (`QuestionBudget`), `Session.cs`, `Client.cs` (`AskWithinAsync`), `Transport.cs`, `Noise.cs`, `Errors.cs`, `Protocols.cs`, `Identity.cs`. Version 0.11.10. Found while checking which serializers redact: `MqttBrokerCredentials.ToJsonObject()` printed the login in its `endpoint`; it no longer does. No reference digest added.
+
+Correction to the entry of 2026-12-17 on reference 3518b4993cd9: it left the bound on a queued question and on `CloseAsync` for later. Both are in this change, except for a client factory that ignores its cancellation token.
+
+Verification: the 17 cases of `ReviewFollowupTests.cs` pass; on unfixed `main` 15 of them fail and the other 2 pin what must not change. 360 cases of the session, client, redaction, error and Noise classes were run on net9.0. 358 passed, and the other 2 needed their tests changed, not the code; both pass now. `NoiseTests` expects the oversize error by its own type. `SessionVerdictTests.ASessionDroppingItsClientIsNotTheCallerHangingUp` never connected its client, so its question sat in the queue behind the reply for 10 seconds and the session dropped nothing; it now connects, tests what its name says, and passes on `main` and here in 0.1 s. The full suite and net8.0 run in CI. Not tried against a real hub.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: checked each comment against the code, wrote the fixes, the tests and these notes. Oversight: delegated task; CI and automated review on the pull request; no line-by-line human review before it was opened.
+
 ## 2026-12-24 - A send that returns means the hub holds the session
 
 Before: `EmitAsync` and the other sends that wait for no answer returned when the frame was written. On a first contact the hub refuses a client's key by closing just after this client considers the handshake done, so a message to a hub that was refusing the link was reported as sent and was lost. `HealthcheckAsync` and `DoctorAsync` called the same link healthy.

@@ -795,7 +795,8 @@ namespace Thalovant
 
         internal async Task<ThalovantReply> AskWithinAsync(string text, TimeSpan? timeout, string lang,
             JsonObject? context, string? sessionId, string? requestId, TimeSpan? replySettle,
-            TimeSpan? emptyReplyWait, CancellationToken cancellationToken, bool implicitBudget)
+            TimeSpan? emptyReplyWait, CancellationToken cancellationToken, bool implicitBudget,
+            CancellationToken closing = default, QuestionBudget? budget = null)
         {
             var prompt = text.Trim();
             if (prompt.Length == 0)
@@ -818,8 +819,12 @@ namespace Thalovant
                 var phase = wait > elapsed ? wait - elapsed : TimeSpan.Zero;
                 var left = Remaining(); return phase < left ? phase : left;
             }
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            // The session's close ends the question as the caller's cancellation
+            // does, except that a reply already collected is still returned.
+            using var collecting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, closing);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(collecting.Token);
             deadline.CancelAfter(effectiveTimeout);
+            var question = budget ?? new QuestionBudget(effectiveTimeout);
             var effectiveRequestId = requestId ?? ThalovantContext.NewRequestId();
             using var correlation = ReserveRuntimeId(effectiveRequestId, query: false);
             var effectiveSessionId = sessionId ?? ThalovantContext.NewSessionId();
@@ -844,14 +849,18 @@ namespace Thalovant
             var closedAt = Interlocked.Read(ref _closes);
             bool Stopped() => Interlocked.Read(ref _closes) != closedAt;
             var proven = _linkProven;
-            QuestionWait? wait = null;
             async Task Reach(Exception cause)
             {
                 if (!QuestionWait.WorthWaitingFor(cause) || Stopped())
                     System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cause).Throw();
-                wait ??= new QuestionWait(Remaining());
-                await wait.UntilAsync(cause, Stopped, () => _linkProven = false,
+                await question.OpenWait().UntilAsync(cause, Stopped, () => _linkProven = false,
                     (budget, token) => ConnectAsync(budget, token), operationToken).ConfigureAwait(false);
+            }
+            // Waits for more of the reply; the session's close ends the wait, not the answer.
+            async Task CollectAsync(AsyncGate gate, TimeSpan longest)
+            {
+                try { await gate.WaitAsync(longest, null, collecting.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
             }
             // This task retains the physical send lock until transport cleanup completes.
             // The caller can finish at its deadline without replaying or freeing that write.
@@ -867,7 +876,7 @@ namespace Thalovant
                     }
                     while (true) {
                         operationToken.ThrowIfCancellationRequested();
-                        if (wait != null && (wait.Expired || Stopped()))
+                        if (question.Wait is QuestionWait wait && (wait.Expired || Stopped()))
                             throw new ThalovantConnectionException("The link to the hub did not come back in time to send the question.");
                         try {
                             state.Admitted = true;
@@ -897,11 +906,11 @@ namespace Thalovant
                         if (Volatile.Read(ref graceSeconds) > 0 && (!LinkUp || Stopped()))
                             throw new ThalovantConnectionException("Hub disconnected while the question was queued.");
                         var slice = TimeSpan.FromMilliseconds(250);
-                        await state.ProgressGate.WaitAsync(left < slice ? left : slice, null, cancellationToken).ConfigureAwait(false);
+                        await state.ProgressGate.WaitAsync(left < slice ? left : slice, null, collecting.Token).ConfigureAwait(false);
                     }
                 } catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) {
                     var captured = state.Snapshot();
-                    if (captured.Fragments.Count == 0 && captured.FailureEvent == null && captured.SoftFailureEvent == null)
+                    if (captured.Fragments.Count == 0 && captured.FailureEvent == null && captured.SoftFailureEvent == null && !closing.IsCancellationRequested)
                         throw new ThalovantTimeoutException("Hub did not finish handling the utterance within the request budget.");
                 } catch (ThalovantTimeoutException) {
                     var captured = state.Snapshot();
@@ -909,11 +918,11 @@ namespace Thalovant
                 }
                 var afterProgress = state.Snapshot();
                 if (afterProgress.Fragments.Count == 0 && afterProgress.FailureEvent is null)
-                    await state.ReplyGate.WaitAsync(Bounded(effectiveEmptyReplyWait, afterProgress.EmptyStartedAt), null, cancellationToken).ConfigureAwait(false);
+                    await CollectAsync(state.ReplyGate, Bounded(effectiveEmptyReplyWait, afterProgress.EmptyStartedAt)).ConfigureAwait(false);
                 // Optional settling shares the original budget and hard failure interrupts it.
                 var afterEmpty = state.Snapshot();
                 if (afterEmpty.FailureEvent is null && afterEmpty.Fragments.Count > 0)
-                    await state.TerminalGate.WaitAsync(Bounded(effectiveReplySettle, afterEmpty.FirstSpeechAt), null, cancellationToken).ConfigureAwait(false);
+                    await CollectAsync(state.TerminalGate, Bounded(effectiveReplySettle, afterEmpty.FirstSpeechAt)).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var final = state.Finish();
@@ -923,6 +932,7 @@ namespace Thalovant
                 var effectiveFailure = final.FailureEvent ?? (final.Fragments.Count == 0 ? final.SoftFailureEvent : null);
                 if (effectiveFailure is null && final.Fragments.Count == 0)
                 {
+                    closing.ThrowIfCancellationRequested();
                     // "Nothing to say" is only the hub's own ovos.utterance.handled.
                     // A hub that never said so is a plain timeout.
                     if (!final.Handled)

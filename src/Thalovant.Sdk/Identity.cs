@@ -71,7 +71,8 @@ namespace Thalovant
         {
             var data = new JsonObject
             {
-                ["endpoint"] = Endpoint,
+                // As default_master: a broker address can carry user:pass@ too.
+                ["endpoint"] = includeSecrets ? Endpoint : HubEndpoints.RedactedCredentials(Endpoint),
                 ["tls"] = Tls,
             };
             if (includeSecrets)

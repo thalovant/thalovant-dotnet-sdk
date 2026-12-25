@@ -1,0 +1,235 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace Thalovant.Sdk.Tests;
+
+/// <summary>Review findings on merged pull requests that were still true: a session's time limits, its close, and three parsers.</summary>
+[Collection("Runtime deadlines")]
+public sealed class ReviewFollowupTests
+{
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(3);
+
+    private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private static async Task Until(Func<bool> predicate)
+    {
+        for (var i = 0; i < 500 && !predicate(); i++) await Task.Delay(10);
+        Assert.True(predicate());
+    }
+
+    /// <summary>A fake whose link is gone for good once a question is about to be written.</summary>
+    private static RuntimeTests.Fake DiesBeforeTheFirstByte()
+    {
+        var fake = new RuntimeTests.Fake();
+        fake.EmitAction = async _ =>
+        {
+            await fake.DisconnectAsync();
+            fake.ConnectAction = _ => throw new ThalovantConnectionException("The hub is away.");
+            throw new ThalovantNotSentException("The link closed before the first byte.");
+        };
+        return fake;
+    }
+
+    // -- One timeout for the whole question ----------------------------------
+
+    [Fact]
+    public async Task AQueuedQuestionGivesUpAtItsOwnTimeout()
+    {
+        var entered = Signal();
+        var release = Signal();
+        var fake = new RuntimeTests.Fake { EmitAction = async _ => { entered.TrySetResult(); await release.Task; } };
+        await using var session = new HubSession(_ => Task.FromResult(RuntimeTests.Client(fake)), warm: false);
+        var ahead = session.EmitAsync("ahead");
+        await entered.Task.WaitAsync(Soon);
+        try
+        {
+            await Assert.ThrowsAsync<ThalovantTimeoutException>(() =>
+                session.AskAsync("turn on the lamp", TimeSpan.FromMilliseconds(300)).WaitAsync(Soon));
+        }
+        finally
+        {
+            release.SetResult();
+            await ahead;
+        }
+        Assert.Single(fake.Emitted);
+    }
+
+    [Fact]
+    public async Task AQuestionThatExpiredInTheQueueLeavesTheLinkUp()
+    {
+        var entered = Signal();
+        var release = Signal();
+        var builds = 0;
+        var fake = new RuntimeTests.Fake { EmitAction = async _ => { entered.TrySetResult(); await release.Task; } };
+        await using var session = new HubSession(_ => { builds++; return Task.FromResult(RuntimeTests.Client(fake)); }, warm: false);
+        var ahead = session.EmitAsync("ahead");
+        await entered.Task.WaitAsync(Soon);
+        var asking = session.AskAsync("turn on the lamp", TimeSpan.FromMilliseconds(200));
+        await Task.Delay(500);
+        release.SetResult();
+        await ahead;
+        await Assert.ThrowsAsync<ThalovantTimeoutException>(() => asking);
+        Assert.True(session.Held, "the healthy client was dropped");
+        fake.EmitAction = null;
+        await session.EmitAsync("next");
+        Assert.Equal(1, builds);
+        Assert.Equal(2, fake.Emitted.Count);
+    }
+
+    [Fact]
+    public async Task TheFirstReconnectEndsWithTheQuestionsTimeout()
+    {
+        await using var session = new HubSession(async token =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(8), token);
+            throw new ThalovantConnectionException("The hub is away.");
+        }, warm: false);
+        var clock = Stopwatch.StartNew();
+        await Assert.ThrowsAsync<ThalovantTimeoutException>(() => session.AskAsync("hello", TimeSpan.FromMilliseconds(500)));
+        Assert.True(clock.Elapsed < Soon, $"took {clock.Elapsed}");
+    }
+
+    // -- One recovery window, shared by the session and its client -----------
+
+    [Fact]
+    public async Task TheClientGoesOnWithTheSessionsRecoveryWindow()
+    {
+        var clock = new Stopwatch();
+        var first = new RuntimeTests.Fake();
+        first.EmitAction = _ => { first.Deliver("speak", "one", "q1"); return Task.CompletedTask; };
+        var second = DiesBeforeTheFirstByte();
+        var builds = 0;
+        await using var session = new HubSession(async token =>
+        {
+            if (++builds > 1 && clock.Elapsed < TimeSpan.FromSeconds(3)) throw new ThalovantConnectionException("The hub is away.");
+            var client = RuntimeTests.Client(builds == 1 ? first : second);
+            await client.ConnectAsync(cancellationToken: token);
+            return client;
+        }, warm: false);
+        Assert.Equal("one", (await session.AskAsync("first", requestId: "q1")).Text);
+        first.EmitAction = _ => throw new System.IO.IOException("gone");
+        await Assert.ThrowsAsync<System.IO.IOException>(() => session.EmitAsync("drops the link"));
+
+        clock.Start();
+        await Assert.ThrowsAsync<ThalovantConnectionException>(() => session.AskAsync("second", TimeSpan.FromSeconds(25)));
+        // The session spent 3 s or more of the 6; the client has the rest, not 6 more.
+        Assert.InRange(clock.Elapsed.TotalSeconds, 5, 8.5);
+        Assert.Single(second.Emitted);
+    }
+
+    [Fact]
+    public async Task AWindowTheClientSpentInVainIsNotSpentAgainByTheSession()
+    {
+        var fake = DiesBeforeTheFirstByte();
+        var builds = 0;
+        await using var session = new HubSession(async token =>
+        {
+            if (++builds > 1) throw new ThalovantConnectionException("The hub is away.");
+            var client = RuntimeTests.Client(fake);
+            await client.ConnectAsync(cancellationToken: token);
+            return client;
+        }, warm: false);
+        await Assert.ThrowsAsync<ThalovantConnectionException>(() => session.AskAsync("first", TimeSpan.FromSeconds(25)));
+        var clock = Stopwatch.StartNew();
+        await Assert.ThrowsAsync<ThalovantConnectionException>(() => session.AskAsync("second", TimeSpan.FromSeconds(25)));
+        Assert.True(clock.Elapsed < Soon, $"took {clock.Elapsed}");
+    }
+
+    [Fact]
+    public async Task AQuestionTooLargeForAnyLinkIsTriedOnce()
+    {
+        using var hub = new LoopbackHub();
+        var client = hub.Client(new HubPeer.Store());
+        await client.ConnectAsync(TimeSpan.FromSeconds(15));
+        await Assert.ThrowsAnyAsync<ThalovantConnectionException>(() =>
+            client.AskAsync(new string('a', 33 * 1024 * 1024), TimeSpan.FromSeconds(25)));
+        Assert.Equal(1, hub.Attempts);
+        Assert.Equal(0, hub.Questions);
+        await client.CloseAsync();
+    }
+
+    // -- Closing the session -------------------------------------------------
+
+    [Fact]
+    public async Task ClosingReturnsTheReplyAlreadyCollected()
+    {
+        var fake = new RuntimeTests.Fake();
+        await using var session = new HubSession(_ => Task.FromResult(RuntimeTests.Client(fake)), warm: false);
+        var asking = session.AskAsync("hello", TimeSpan.FromSeconds(25), requestId: "q", replySettle: TimeSpan.FromSeconds(20));
+        await Until(() => fake.Emitted.Count == 1);
+        fake.Deliver("speak", "the part that came", "q");
+        await Task.Delay(100);
+        await session.CloseAsync().WaitAsync(Soon);
+        Assert.Equal("the part that came", (await asking.WaitAsync(Soon)).Text);
+        Assert.Single(fake.Emitted);
+    }
+
+    [Fact]
+    public async Task ClosingEndsAQuestionWithNoReplyYet()
+    {
+        var fake = new RuntimeTests.Fake();
+        await using var session = new HubSession(_ => Task.FromResult(RuntimeTests.Client(fake)), warm: false);
+        var asking = session.AskAsync("hello", TimeSpan.FromSeconds(25));
+        await Until(() => fake.Emitted.Count == 1);
+        await session.CloseAsync().WaitAsync(Soon);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asking.WaitAsync(Soon));
+        Assert.Single(fake.Emitted);
+    }
+
+    [Fact]
+    public async Task ClosingEndsADialThatHangs()
+    {
+        var dialling = Signal();
+        var session = new HubSession(async token =>
+        {
+            dialling.TrySetResult();
+            await Task.Delay(TimeSpan.FromSeconds(8), token);
+            throw new ThalovantConnectionException("The hub is away.");
+        }, warm: false);
+        var warming = session.WarmAsync();
+        await dialling.Task.WaitAsync(Soon);
+        await session.CloseAsync().WaitAsync(Soon);
+        await warming.WaitAsync(Soon);
+    }
+
+    // -- Parsers -------------------------------------------------------------
+
+    [Theory]
+    [InlineData("""{"detail":[{"msg":"Field required"}],"message":"\ud800"}""")]
+    [InlineData("""{"detail":"\ud800","code":"\udfff","fields":["\ud800","name"]}""")]
+    public void AnErrorBodyWithUnreadableTextIsStillAnApiError(string body)
+    {
+        var error = new ThalovantApiException("refused", 422, body);
+        Assert.Equal(422, error.StatusCode);
+        Assert.Null(error.Detail);
+        Assert.Null(error.ErrorCode);
+        Assert.Equal(body.Contains("name", StringComparison.Ordinal) ? new[] { "name" } : Array.Empty<string>(), error.Fields);
+    }
+
+    [Fact]
+    public void AnIdentityWithoutSecretsShowsNoLoginInItsBrokerAddress()
+    {
+        var identity = ThalovantIdentity.FromJson("""
+            {"access_key":"k","password":"p","site_id":"s","default_master":"wss://hub.example",
+             "mqtt":{"endpoint":"mqtts://zoe:LEAK@broker.example:8883","username":"zoe","password":"LEAK"}}
+            """);
+        Assert.Equal("mqtts://broker.example:8883", (string?)identity.ToJsonObject()["mqtt"]!["endpoint"]);
+        Assert.Equal("mqtts://zoe:LEAK@broker.example:8883", (string?)identity.ToJsonObject(includeSecrets: true)["mqtt"]!["endpoint"]);
+    }
+
+    [Theory]
+    // A tab after the "@" is not userinfo and stays; one before the user goes, with or without another tab.
+    [InlineData("ht\ttps://zoe:pw@\thost.example/a\nb", "ht\ttps://\thost.example/a\nb")]
+    [InlineData("ht\ttps://\tzoe:pw@host.example", "ht\ttps://host.example")]
+    [InlineData("https://\tzoe:pw@host.example", "https://host.example")]
+    // An address, not a login.
+    [InlineData("mailto:zoe@host.example", "mailto:zoe@host.example")]
+    [InlineData("mailto:zoe@host.example?subject=caf\u00e9", "mailto:zoe@host.example?subject=caf\u00e9")]
+    public void RedactionCutsTheUserinfoAndNothingBesideIt(string given, string expected)
+    {
+        Assert.Equal(expected, HubEndpoints.RedactedCredentials(given));
+    }
+}

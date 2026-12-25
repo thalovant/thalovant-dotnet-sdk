@@ -486,10 +486,12 @@ namespace Thalovant
                     squeezed.Append(c);
                     origin.Add(at);
                 }
-                origin.Add(value.Length);
                 if (TryUserinfoSpan(squeezed.ToString(), out from, out to))
                 {
-                    return value.Remove(origin[from], origin[to] - origin[from]);
+                    // Just after the character before each end of the span, so that a
+                    // tab after the "@" stays and one before the user goes, as above.
+                    var start = origin[from - 1] + 1;
+                    return value.Remove(start, origin[to - 1] + 1 - start);
                 }
             }
             return RedactedParsedCredentials(value);
@@ -540,11 +542,13 @@ namespace Thalovant
         /// <summary>
         /// The spellings the fast path does not read but <see cref="Uri"/> accepts (for example
         /// <c>https:/user:pw@host</c> or backslashes): when the parser finds userinfo, the URL is
-        /// returned as the parser writes it without it; anything else is returned as given.
+        /// returned as the parser writes it without it; anything else is returned as given. In a URI
+        /// with no authority (<c>mailto:zoe@host</c>) what the parser calls userinfo is the address.
         /// </summary>
         private static string RedactedParsedCredentials(string value)
         {
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.UserInfo))
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.UserInfo)
+                || !uri.GetLeftPart(UriPartial.Scheme).EndsWith("//", StringComparison.Ordinal))
             {
                 return value;
             }

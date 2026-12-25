@@ -153,8 +153,7 @@ namespace Thalovant
                     var names = new List<string>();
                     foreach (var item in items)
                     {
-                        if (item is JsonValue value && value.GetValueKind() == JsonValueKind.String
-                            && value.TryGetValue<string>(out var name))
+                        if (StringIn(item) is string name)
                         {
                             names.Add(name);
                         }
@@ -262,7 +261,7 @@ namespace Thalovant
             {
                 foreach (var item in items)
                 {
-                    if (item is JsonValue value && value.TryGetValue<string>(out var text))
+                    if (StringIn(item) is string text)
                     {
                         list.Add(text);
                     }
@@ -286,7 +285,7 @@ namespace Thalovant
                 }
                 foreach (var key in new[] { "client_id", "existing_client_id", "connection_id" })
                 {
-                    if (source[key] is JsonValue value && value.TryGetValue<string>(out var id) && id.Length > 0)
+                    if (StringIn(source[key]) is string id && id.Length > 0)
                     {
                         return id;
                     }
@@ -319,10 +318,24 @@ namespace Thalovant
             return Text(problem[member]) ?? Text((problem["detail"] as JsonObject)?[member]);
         }
 
-        private static string? Text(JsonNode? node) =>
-            node is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text)
-                ? text
-                : null;
+        private static string? Text(JsonNode? node) => StringIn(node) is string text && !string.IsNullOrWhiteSpace(text) ? text : null;
+
+        /// <summary>
+        /// The string in <paramref name="node"/>, or null when it is something
+        /// else or a string that cannot be read: a lone surrogate escape
+        /// (<c>"\ud800"</c>) is valid JSON and no text, and reading it throws.
+        /// </summary>
+        private static string? StringIn(JsonNode? node)
+        {
+            try
+            {
+                return node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
 
         /// <summary>
         /// An error body parsed, exactly when it is a JSON object; null for a

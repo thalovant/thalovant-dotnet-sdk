@@ -213,7 +213,13 @@ public sealed class SessionVerdictTests
     {
         var bus = new Driven();
         bus.OnDisconnect = () => { bus.Verdict.Abandon(); return Task.CompletedTask; };
-        await using var session = new HubSession(_ => Task.FromResult(new ThalovantClient(HubPeer.Identity(), bus)), warm: false);
+        // Connected, so the reply goes out beside the question and not ahead of it in the queue.
+        await using var session = new HubSession(async token =>
+        {
+            var client = new ThalovantClient(HubPeer.Identity(), bus);
+            await client.ConnectAsync(cancellationToken: token);
+            return client;
+        }, warm: false);
         await session.ConnectAsync();
         var request = new ThalovantEvent("skill.asks", new JsonObject(), new JsonObject());
         var replying = session.ReplyAsync(request, "test.answer");

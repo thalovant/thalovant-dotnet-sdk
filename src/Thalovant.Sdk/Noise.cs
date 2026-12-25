@@ -203,6 +203,11 @@ namespace Thalovant
             _ => throw new ThalovantConnectionException("Unknown Noise token.") };
         internal NoiseSession Session() { if (!Finished) throw new ThalovantConnectionException("Noise handshake incomplete."); var (a, b) = _symmetric.Split(); return _initiator ? new NoiseSession(a, b) : new NoiseSession(b, a); }
     }
+    /// <summary>A message over the protocol's size limit: no connection can carry it.</summary>
+    internal sealed class NoiseMessageTooLargeException : ThalovantConnectionException
+    {
+        internal NoiseMessageTooLargeException() : base("Noise message exceeds 32 MiB.") { }
+    }
     internal sealed class NoiseSession
     {
         internal const int Chunk = 65000, MaximumMessage = 32 * 1024 * 1024;
@@ -210,7 +215,7 @@ namespace Thalovant
         internal NoiseSession(NoiseCipher send, NoiseCipher receive) { _send = send; _receive = receive; }
         internal List<byte[]> Encrypt(byte[] payload, bool json = true)
         {
-            if (payload.Length > MaximumMessage) throw new ThalovantConnectionException("Noise message exceeds 32 MiB.");
+            if (payload.Length > MaximumMessage) throw new NoiseMessageTooLargeException();
             var output = new List<byte[]>();
             if (payload.Length <= Chunk) { output.Add(_send.Crypt(Noise.Join(new[] { (byte)(json ? 0 : 1) }, payload))); return output; }
             for (var offset = 0; offset < payload.Length; offset += Chunk) {

@@ -698,7 +698,8 @@ namespace Thalovant
             void Complete(Exception? error)
             {
                 // A cancellation stays a cancellation: callers catch it as one.
-                if (!began && error is ThalovantConnectionException)
+                // A message too large for any connection is not worth another one.
+                if (!began && error is ThalovantConnectionException && !(error is NoiseMessageTooLargeException))
                     error = new ThalovantNotSentException(error.Message);
                 else if (!began && error is OperationCanceledException)
                     error = new ThalovantNotSentCanceledException(error.Message);

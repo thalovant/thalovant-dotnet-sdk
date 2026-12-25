@@ -22,6 +22,42 @@ namespace Thalovant
     }
 
     /// <summary>
+    /// One question's time: the timeout it was asked with, counted from the
+    /// call, and the one window it may spend getting its link back. A session
+    /// hands this to its client, so neither starts again there.
+    /// </summary>
+    internal sealed class QuestionBudget
+    {
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly TimeSpan _whole;
+
+        internal QuestionBudget(TimeSpan whole)
+        {
+            _whole = whole;
+        }
+
+        /// <summary>What is left of the timeout. One that was never positive is returned as given, for the client to refuse.</summary>
+        internal TimeSpan Left => _whole <= TimeSpan.Zero ? _whole : _whole - _clock.Elapsed;
+
+        /// <summary>Whether the timeout has passed.</summary>
+        internal bool Spent => _whole > TimeSpan.Zero && Left <= TimeSpan.Zero;
+
+        /// <summary>The window for getting the link back; null until the link first fails this question.</summary>
+        internal QuestionWait? Wait { get; private set; }
+
+        internal QuestionWait OpenWait() => Wait ??= new QuestionWait(Left);
+
+        /// <summary>Cancels <paramref name="source"/> when the timeout passes.</summary>
+        internal void Bound(CancellationTokenSource source)
+        {
+            if (_whole <= TimeSpan.Zero) return;
+            var left = Left;
+            if (left <= TimeSpan.Zero) source.Cancel();
+            else if (left.TotalMilliseconds < int.MaxValue) source.CancelAfter(left);
+        }
+    }
+
+    /// <summary>
     /// One question's window for getting its link back. A question asked while
     /// the link is down for a moment (a hub restart, a network roam) waits for
     /// the link and is sent then. It is sent at most once: only a send that
@@ -46,6 +82,7 @@ namespace Thalovant
         // of it says the link is really gone.
         private readonly bool _whole;
         private int _step;
+        private volatile bool _ranOut;
 
         /// <param name="remaining">What is left of the caller's timeout.</param>
         internal QuestionWait(TimeSpan remaining)
@@ -56,6 +93,9 @@ namespace Thalovant
 
         /// <summary>Whether it is too late to send the question.</summary>
         internal bool Expired => _clock.Elapsed >= _sendBy;
+
+        /// <summary>Whether a whole window was spent in vain: the link is gone, and the next question does not wait for it.</summary>
+        internal bool RanOut => _ranOut;
 
         /// <summary>Whether this is a link that may come back. A hub that refused the credentials or changed its key will say so again.</summary>
         internal static bool WorthWaitingFor(Exception error) => error switch
@@ -74,7 +114,7 @@ namespace Thalovant
         /// <summary>
         /// Calls <paramref name="attempt"/>, pausing before each call, until one
         /// succeeds. Throws the last failure once the window is spent (after
-        /// <paramref name="onSpent"/>, when the window was a whole one) or
+        /// <paramref name="onSpent"/>, and with <see cref="RanOut"/> set, when the window was a whole one) or
         /// <paramref name="stopped"/> says so, and at once a failure that waiting
         /// cannot help.
         /// </summary>
@@ -89,7 +129,11 @@ namespace Thalovant
                 var latest = _sendBy - now - LastLook;
                 if (latest <= TimeSpan.FromMilliseconds(10))
                 {
-                    if (_whole) onSpent();
+                    if (_whole)
+                    {
+                        _ranOut = true;
+                        onSpent();
+                    }
                     Rethrow();
                 }
                 var pause = TimeSpan.FromMilliseconds(PausesMs[Math.Min(_step, PausesMs.Length - 1)]);

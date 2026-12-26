@@ -16,6 +16,7 @@ Known limits:
 - This SDK has no ping of its own that needs an answer: `HiveMindWssTransport` uses a plain `ClientWebSocket`, whose keep-alive frames expect none. A link that dies without a move of this computer (the hub loses power, a router forgets the connection) still looks up until the operating system gives up on it, or a question fails on it. The Python SDK notices in about 30 seconds.
 - A question already sent when the computer moves holds up the new link until it ends, at most its own timeout.
 - A `ReplyAsync` still under way when the link is replaced throws `ThalovantConnectionException`: only calls that hold the session are waited for.
+- A link that a question makes on the new network, while `RunAsync` waits between two attempts, is compared with the address from before that wait, so it is replaced once for nothing (`Moves.MovedAsync` after `RunWatchingAsync` returns to the held link). It costs one more connection.
 - Such a `ReplyAsync` can also dial again on the client the session has just dropped, when the drop falls between its look at the link (`HubSession.ReplyAsync`) and its send (`ThalovantClient.EmitAsync` connects first). The window is a few instructions long. The Kotlin and Swift SDKs closed it on 2026-12-26 by sending such a reply only on a link that is up.
 
 ## 2026-12-25 - Fixed in 0.11.10: a session's question outlasted its timeout, and other review findings; open: factories that ignore cancellation

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.13
+
+- **`HubSession.RunAsync` connects again as soon as the computer wakes up or changes network.** The link is gone then, but nothing says so: the session kept it until the operating system gave up on the connection, which can take many minutes. It now takes 2 to 3 seconds after a new network, and about one after a sleep. A question under way is not cut; the link is replaced after it. With no link, a wait between attempts ends at once and the waits start again at the first one.
+  - Read first: `RunAsync` looks every 2 seconds at the addresses the computer goes out from. Nothing is sent. Another address, a renewed temporary IPv6 one or a VPN included, replaces the link once. So does a clock put forward by more than 20 seconds. A sleep of less than 20 seconds on the same network is not noticed.
+  - A session nobody runs is not watched.
+- **A link that a question brought up while `RunAsync` waited for its next attempt is watched at once.** It was looked at only when that wait ended, up to two minutes later.
+- `ReplyAsync` is not changed: it already went out beside a question under way. A test now holds it to that.
+- Same rules as the Python SDK (its `docs/follow-the-computer-porting.md`). Tests: `tests/Thalovant.Sdk.Tests/MovesTests.cs`.
+
 ## 0.11.12
 
 - **A question cancelled between taking its place in line and waiting there leaves the link up.** 0.11.11 covered the moment before that. A `HubSession` still closed a healthy connection in this one, though nothing had been written.

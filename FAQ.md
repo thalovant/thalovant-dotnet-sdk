@@ -15,6 +15,9 @@ On a first contact (an XX handshake) a hub that accepts the key says nothing, an
 **What happens to a question when the connection drops?**
 If the link was up and drops, `AskAsync` waits up to 6 seconds (less if the caller's timeout is shorter) for it to come back and sends the question then. If the link goes after any part of the question was written, the call fails and the question is not sent again: it may already have run. Ask again only if running it twice is harmless.
 
+**What happens when the computer sleeps or changes network?**
+`HubSession.RunAsync` replaces the link (0.11.13 and later): 2 to 3 seconds after a new network, and about one second after a sleep of more than 20 seconds. It waits for a question under way to end first; that question is left to its own timeout and is never sent again. Without `RunAsync`, or with a `ThalovantClient` alone, nothing watches: the link ends when the operating system gives up on the connection, which can take many minutes (`ClientWebSocket` sends keep-alive frames and waits for no answer to them). Starting a VPN also counts as a new network. Implemented in `Moves.cs` (`Moves`) and `Session.cs` (`HubSession.RunWatchingAsync`); tested in `MovesTests.cs`.
+
 **How do I wait out a rate limit?**
 Catch `ThalovantRateLimitedException` (0.11.3 and later; every HTTP 429) and wait `RetryAfter` before trying again. `RetryAfter` is null when the API named no wait. Use a short backoff then. It is still a `ThalovantApiException`.
 

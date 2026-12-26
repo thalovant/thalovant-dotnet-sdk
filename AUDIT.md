@@ -2,6 +2,19 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2026-12-26 - Fixed in 0.11.13: a link did not follow a sleep or a new network; open: what it cannot tell
+
+`HubSession.RunAsync` held a dead link until the operating system gave up on the connection. It now replaces it (`Moves.cs`, `Session.cs` `RunWatchingAsync` and `DropIfHeldAsync`; `MovesTests.cs`).
+
+Known limits:
+
+- A temporary IPv6 address that is renewed, a VPN that starts, or a clock put forward by more than 20 seconds replaces a link that may still have worked. It costs one reconnection, never a question.
+- A sleep of less than 20 seconds on the same network is not noticed.
+- This SDK has no ping of its own that needs an answer: `HiveMindWssTransport` uses a plain `ClientWebSocket`, whose keep-alive frames expect none. A link that dies without a move of this computer (the hub loses power, a router forgets the connection) still looks up until the operating system gives up on it, or a question fails on it. The Python SDK notices in about 30 seconds.
+- A question already sent when the computer moves holds up the new link until it ends, at most its own timeout.
+- A `ReplyAsync` still under way when the link is replaced throws `ThalovantConnectionException`: only calls that hold the session are waited for.
+- Older, not fixed here: a link that a question brings up while `RunAsync` waits between attempts does not reset that run's refusal clock (`LinkSupervisor.After(LinkOutcome.Up)` is called only for its own dials). After refusals, such a link and then one more refusal later than the grace, `RunAsync` gives up at once.
+
 ## 2026-12-25 - Fixed in 0.11.10: a session's question outlasted its timeout, and other review findings; open: factories that ignore cancellation
 
 `HubSession.CallAsync` (`Session.cs`) waited for its turn with no bound of the question's own, opened a recovery window its client knew nothing of, and dropped a healthy client when a question expired unsent. `QuestionBudget` (`Question.cs`) now carries one timeout and one window through both layers. `ReviewFollowupTests.cs` fails on the code before it. `SendGate` asks the time again under the send lock, before a nonce is used (`HiveMindWssTransport.SendCapturedAsync`); `QuestionDeadlineTests.cs`.

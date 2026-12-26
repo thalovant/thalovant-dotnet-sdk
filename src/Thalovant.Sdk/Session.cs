@@ -140,6 +140,12 @@ namespace Thalovant
             _wait = _policy.NextWait(_wait);
             return new LinkDecision(LinkAction.Retry, TimeSpan.FromSeconds(wait));
         }
+
+        /// <summary>
+        /// The computer slept or changed network: the ladder counted failures of
+        /// another one. The refusal clock goes on, for a refusal is the hub's own word.
+        /// </summary>
+        internal void Moved() => _wait = _policy.RetrySeconds;
     }
 
     /// <summary>One managed connection. Failed admitted calls are never replayed.</summary>
@@ -159,7 +165,10 @@ namespace Thalovant
     /// looked at every <see cref="HubSessionPolicy.ProbeSeconds"/> as well as the
     /// moment it drops. A hub that refuses the credentials is retried like any
     /// other failure until the refusals have lasted
-    /// <see cref="HubSessionPolicy.RefusalGraceSeconds"/>. The SDK logs nothing;
+    /// <see cref="HubSessionPolicy.RefusalGraceSeconds"/>. When the computer has
+    /// slept or changed network, it replaces a held link without waiting for
+    /// the system to give up on it, once the question under way is over; with no
+    /// link, it dials at once and starts the ladder afresh. The SDK logs nothing;
     /// <see cref="OnStateChange"/> tells the application when the link comes up
     /// or goes down, and what deserves saying is the application's call.
     /// </para>
@@ -417,8 +426,15 @@ namespace Thalovant
         /// once, since retrying cannot change it, as does a hub that refuses this
         /// client's own key (<see cref="ThalovantClientKeyRejectedException"/>). A fault that will not fix itself
         /// -- a factory that cannot build a client -- is thrown at once too.
+        /// <para>
+        /// A sleep of more than 20 seconds, and another address of this computer
+        /// (looked up every 2 seconds, sending nothing), count as a move: see the
+        /// remarks on <see cref="HubSession"/>.
+        /// </para>
         /// </remarks>
-        public async Task RunAsync(CancellationToken cancellationToken = default)
+        public Task RunAsync(CancellationToken cancellationToken = default) => RunWatchingAsync(new Moves(), cancellationToken);
+
+        internal async Task RunWatchingAsync(Moves moves, CancellationToken cancellationToken)
         {
             using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closing.Token);
             var token = running.Token;
@@ -428,18 +444,27 @@ namespace Thalovant
                 cancellationToken.ThrowIfCancellationRequested();
                 ThalovantClient? held;
                 lock (_state) held = _client;
+                var stopped = held?.LinkStopped;
                 if (held != null && held.LinkUp)
                 {
-                    await StoppedOrProbeAsync(held, token).ConfigureAwait(false);
+                    var moved = await MovedMeanwhileAsync(moves, stopped, TimeSpan.FromSeconds(Policy.ProbeSeconds), token).ConfigureAwait(false);
                     if (IsClosed) break;
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (!held.LinkUp)
+                    if (moved || !held.LinkUp)
                     {
-                        await DropIfHeldAsync(held).ConfigureAwait(false);
+                        try
+                        {
+                            await DropIfHeldAsync(held, stopped, moved, token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (IsClosed)
+                        {
+                            break;
+                        }
                         supervisor.After(LinkOutcome.Dropped, _clock()); // dial again at once
                     }
                     continue;
                 }
+                moves.Settle();
                 LinkOutcome outcome;
                 Exception failure;
                 try
@@ -482,14 +507,12 @@ namespace Thalovant
                 {
                     System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
                 }
-                try
+                // A question can bring the link up meanwhile: it is watched from then on.
+                var up = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var watching = OnStateChange(isUp => { if (isUp) up.TrySetResult(true); });
+                if (!Connected && await MovedMeanwhileAsync(moves, up.Task, decision.Wait, token).ConfigureAwait(false))
                 {
-                    await Monotonic.DelayAtLeastAsync(decision.Wait, token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (token.IsCancellationRequested)
-                {
-                    if (IsClosed) break;
-                    throw;
+                    supervisor.Moved();
                 }
             }
         }
@@ -502,25 +525,37 @@ namespace Thalovant
             || error is System.IO.IOException || error is System.Net.WebSockets.WebSocketException
             || error is System.Net.Http.HttpRequestException;
 
-        /// <summary>Waits until the held link stops, the probe comes round, or the run ends.</summary>
-        private async Task StoppedOrProbeAsync(ThalovantClient held, CancellationToken token)
+        /// <summary>
+        /// Waits until <paramref name="ended"/> completes, <paramref name="wait"/>
+        /// has passed, the computer moved or the run ends; returns whether it
+        /// moved. Nothing it started outlives it.
+        /// </summary>
+        private static async Task<bool> MovedMeanwhileAsync(Moves moves, Task? ended, TimeSpan wait, CancellationToken token)
         {
             using var timer = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var probe = Monotonic.QuietlyAsync(TimeSpan.FromSeconds(Policy.ProbeSeconds), timer.Token);
-            var stopped = held.LinkStopped;
-            await (stopped is null ? probe : Task.WhenAny(stopped, probe)).ContinueWith(_ => { }, TaskScheduler.Default).ConfigureAwait(false);
+            var over = Monotonic.QuietlyAsync(wait, timer.Token);
+            var moved = moves.MovedAsync(timer.Token);
+            await (ended is null ? Task.WhenAny(over, moved) : Task.WhenAny(ended, over, moved)).ConfigureAwait(false);
             timer.Cancel();
+            await over.ConfigureAwait(false);
+            return await moved.ConfigureAwait(false);
         }
 
-        /// <summary>Drops <paramref name="held"/> when it is still the client held; a call may have replaced it.</summary>
-        private async Task DropIfHeldAsync(ThalovantClient held)
+        /// <summary>
+        /// Once no call holds the session, drops <paramref name="held"/> when it is
+        /// down, or when the computer <paramref name="moved"/> away from it. A call
+        /// may have replaced it meanwhile, or dialled again in its place:
+        /// <paramref name="stopped"/> tells which link it was.
+        /// </summary>
+        private async Task DropIfHeldAsync(ThalovantClient held, Task? stopped, bool moved, CancellationToken token)
         {
-            await _busy.WaitAsync().ConfigureAwait(false);
+            await _busy.WaitAsync(token).ConfigureAwait(false);
             try
             {
                 bool current;
                 lock (_state) current = ReferenceEquals(_client, held);
-                if (current && !held.LinkUp) await DropAsync().ConfigureAwait(false);
+                var leftBehind = moved && ReferenceEquals(held.LinkStopped, stopped);
+                if (current && (leftBehind || !held.LinkUp)) await DropAsync().ConfigureAwait(false);
             }
             finally { _busy.Release(); }
         }

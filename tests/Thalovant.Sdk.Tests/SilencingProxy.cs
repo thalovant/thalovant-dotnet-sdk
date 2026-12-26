@@ -16,6 +16,7 @@ internal sealed class SilencingProxy : IDisposable
     private sealed class Pair
     {
         internal volatile bool Silent;
+        internal volatile bool Stalled;
         internal TcpClient Near = null!;
         internal TcpClient Far = null!;
     }
@@ -40,6 +41,15 @@ internal sealed class SilencingProxy : IDisposable
         lock (_pairs)
         {
             foreach (var pair in _pairs) pair.Silent = true;
+        }
+    }
+
+    /// <summary>Takes nothing more on the connections there are now, so what is written to them piles up.</summary>
+    internal void Stall()
+    {
+        lock (_pairs)
+        {
+            foreach (var pair in _pairs) pair.Stalled = true;
         }
     }
 
@@ -70,6 +80,7 @@ internal sealed class SilencingProxy : IDisposable
             int read;
             while ((read = await from.GetStream().ReadAsync(buffer)) > 0)
             {
+                if (pair.Stalled) return;
                 if (!pair.Silent) await to.GetStream().WriteAsync(buffer.AsMemory(0, read));
             }
             if (!pair.Silent) to.Close();

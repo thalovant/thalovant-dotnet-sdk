@@ -6,9 +6,10 @@ contracts in `../infra-manifests/docs/thalovant-platform/` when available.
 
 Rules:
 
-- Preserve compatibility with the documented target frameworks: `net8.0` and
-  `netstandard2.1` (Unity 2021+). Keep language features usable from both
-  targets; do not use runtime APIs missing from netstandard2.1.
+- Preserve compatibility with the documented target frameworks: `net9.0`, `net8.0`
+  and `netstandard2.1` (Unity 2021+). Keep language features usable from all
+  targets; do not use runtime APIs missing from netstandard2.1. `net9.0` is there
+  for the one that has no substitute: the WebSocket ping that waits for an answer.
 - Keep zero external runtime dependencies: HttpClient for HTTP,
   ClientWebSocket for WSS, System.Text.Json for JSON (the System.Text.Json
   NuGet package is the single allowed reference, for the netstandard2.1

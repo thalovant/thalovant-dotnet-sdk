@@ -3,8 +3,8 @@
 | Fact | Value |
 | :--- | :--- |
 | Package | Thalovant.Sdk (NuGet) |
-| Version | 0.11.13 (src/Thalovant.Sdk/Thalovant.Sdk.csproj) |
-| Targets | net8.0, netstandard2.1 (Unity 2021+); tests on net8.0 and net9.0 |
+| Version | 0.11.14 (src/Thalovant.Sdk/Thalovant.Sdk.csproj) |
+| Targets | net9.0, net8.0, netstandard2.1 (Unity 2021+); tests on net8.0 and net9.0 |
 | Public surface | ThalovantClient, ThalovantControlPlane (src/Thalovant.Sdk) |
 | Sign-in | `BrowserLoginAsync` (PKCE on a loopback redirect), `InteractiveLoginAsync` (`LoginMethod.Auto`/`Browser`/`Device`), `LoginWithBrowserAsync` (device login), `LoginAsync` (password) |
 | Browser sign-in pieces | `BrowserSignIn` (URL, redirect, state, browser rule, device name), `NativeSignInConfig` (BrowserLogin.cs); `LoopbackListener` (internal, BrowserLoopback.cs) |
@@ -14,6 +14,7 @@
 | Request origin | every URL the SDK sends to is refused off the API's origin (`ThalovantControlPlane.RequireApiOrigin`), and a redirect is an error, not followed: the SDK switches automatic redirects off on every handler it can reach and refuses an injected `HttpClient` for credential-bearing requests. A terminal `HttpMessageHandler` of the caller's own that follows redirects by itself is outside both |
 | Silent ask | `ThalovantNoReplyException` (a `ThalovantTimeoutException`): the hub finished (`ovos.utterance.handled` / `hive.query.complete`) and spoke nothing; `HubSession` keeps its link. No finish, no speech and no failure event by the deadline: plain `ThalovantTimeoutException`; a silent turn's conversation state is kept |
 | Sleep, new network | `HubSession.RunAsync` replaces its link (0.11.13): 2 to 3 s after a new network, about 1 s after a sleep of more than 20 s; after a question under way, never under it (`Moves.cs`, `Session.cs` `RunWatchingAsync`) |
+| Ping (`net9.0` build, 0.11.14) | after 20 s with nothing heard; no answer within 10 s ends the link, `LastError` "The hub stopped answering." (`Transport.cs` `PingAfter`, `PingWait`). Not in the `net8.0` build, whatever the runtime, and not in Unity |
 | Fire-and-forget sends | returning means written, and the hub holds the session (0.11.9): KK handshake, a frame from the hub, or 750 ms without a close; closing the client during the wait returns at once (`SessionVerdict.cs`, `ThalovantClient.PublishAsync`); a refusal throws `ThalovantClientKeyRejectedException` (after XX) or `ThalovantHubRefusedException` |
 | Health | `HealthcheckAsync` throws a refusal; `ThalovantHealth.Confirmed`, `HiveMindWssTransport.SessionConfirmed` (0.11.9); `Ok` needs `Confirmed` |
 | API errors | `ThalovantApiException`: `StatusCode`, `ErrorCode`, `Detail` (the body's `detail`, else its `message`, 0.11.4), `Fields` (0.11.3; a list at the top wins even when empty), `RetryAfter`, `Problem` (a copy per read), `Body`; `Message` and `ToString()` never carry what a 422 echoed (`Errors.cs`) |

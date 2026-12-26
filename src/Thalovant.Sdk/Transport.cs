@@ -274,6 +274,16 @@ namespace Thalovant
             UserAgent = userAgent ?? ThalovantDefaults.UserAgent;
         }
 
+        /// <summary>
+        /// The ping of the Python SDK (WSS_HEARTBEAT_SECONDS): after this long with
+        /// nothing heard from the hub it is asked for a sign of life, and without
+        /// one for <see cref="PingWait"/> the link is over. .NET 9 and later only;
+        /// before that, <see cref="ClientWebSocket"/> waits for no answer.
+        /// </summary>
+        internal TimeSpan PingAfter { get; set; } = TimeSpan.FromSeconds(20);
+
+        internal TimeSpan PingWait { get; set; } = TimeSpan.FromSeconds(10);
+
         // In-memory WebSocket peer seam keeps protocol tests independent of networks.
         internal HiveMindWssTransport(ThalovantIdentity identity, IHiveMindNoiseStore store, Func<WebSocket> socketFactory, TimeSpan? physicalSendTimeout = null)
             : this(identity, noiseStore: store) { _socketFactory = socketFactory; _physicalSendTimeout = physicalSendTimeout ?? TimeSpan.FromSeconds(20); }
@@ -495,6 +505,10 @@ namespace Thalovant
                         // So a 401/403 on the upgrade reads as a refusal of the
                         // credentials rather than as an unreachable hub.
                         clientSocket.Options.CollectHttpResponseDetails = true;
+#endif
+#if NET9_0_OR_GREATER
+                        clientSocket.Options.KeepAliveInterval = PingAfter;
+                        clientSocket.Options.KeepAliveTimeout = PingWait;
 #endif
                         await clientSocket.ConnectAsync(url, connectTimeout.Token).ConfigureAwait(false);
                     }
@@ -731,7 +745,14 @@ namespace Thalovant
                     foreach (var frame in frames) {
                         lock (_lock) { RequireSocket(socket); physicalDeadline.Token.ThrowIfCancellationRequested(); }
                         began = true;
-                        await socket.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Binary, true, physicalDeadline.Token).ConfigureAwait(false);
+                        try {
+                            await socket.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Binary, true, physicalDeadline.Token).ConfigureAwait(false);
+                        } catch (Exception error) when (!physicalDeadline.IsCancellationRequested
+                            && (error is OperationCanceledException || error is ObjectDisposedException) && Current(socket)) {
+                            // Nobody cancelled or closed it: the link was given up
+                            // during this write, or just before it.
+                            throw new ThalovantConnectionException("The connection to the hub was lost.", error);
+                        }
                         lock (_lock) { RequireSocket(socket); }
                     }
                 }).ConfigureAwait(false);
@@ -829,10 +850,14 @@ namespace Thalovant
                     }
                     await HandleFrameAsync(socket, message, cancellationToken, authenticated).ConfigureAwait(false);
                 }
+                // The ping gave the socket up while a handler ran.
+                if (!cancellationToken.IsCancellationRequested) HandleSocketFailure(socket, HubSilent());
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException exception)
             {
-                // Disconnect requested.
+                // Disconnect requested; or the ping's end of a read, which .NET
+                // reports as a cancellation too.
+                if (!cancellationToken.IsCancellationRequested) HandleSocketFailure(socket, HubSilent(exception));
             }
             catch (Exception exception)
             {
@@ -845,6 +870,9 @@ namespace Thalovant
                 VerdictOf(socket)?.End(refused: false);
             }
         }
+
+        private static ThalovantConnectionException HubSilent(Exception? cause = null) =>
+            new ThalovantConnectionException("The hub stopped answering.", cause!);
 
         /// <summary>
         /// The verdict of the session each socket carried: a close is read after
@@ -861,6 +889,11 @@ namespace Thalovant
         private void RequireSocket(WebSocket socket)
         {
             if (!ReferenceEquals(socket, _socket)) throw new OperationCanceledException("Noise connection was replaced.");
+        }
+
+        private bool Current(WebSocket socket)
+        {
+            lock (_lock) return ReferenceEquals(socket, _socket);
         }
 
         private void HandleSocketClosed(WebSocket socket, WebSocketCloseStatus? status, ThalovantConnectionException error)

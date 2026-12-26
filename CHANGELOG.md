@@ -3,9 +3,10 @@
 ## 0.11.13
 
 - **`HubSession.RunAsync` connects again as soon as the computer wakes up or changes network.** The link is gone then, but nothing says so: the session kept it until the operating system gave up on the connection, which can take many minutes. It now takes 2 to 3 seconds after a new network, and about one after a sleep. A question under way is not cut; the link is replaced after it. With no link, a wait between attempts ends at once and the waits start again at the first one.
-  - Read first: `RunAsync` looks every 2 seconds at the addresses the computer goes out from. Nothing is sent. Another address, a renewed temporary IPv6 one or a VPN included, replaces the link once. So does a clock put forward by more than 20 seconds. A sleep of less than 20 seconds on the same network is not noticed.
+  - Read first: `RunAsync` looks every 2 seconds at the addresses the computer goes out from. Nothing is sent. Another address, a renewed temporary IPv6 one or one a VPN brings included, replaces the link once. So does a clock put forward by more than 20 seconds. A VPN that leaves these addresses alone (a split tunnel can) is not noticed. A sleep of less than 20 seconds on the same network is not noticed.
+  - A sleep while it connects is seen too. A connection that takes more than 20 seconds to come up is not taken for a sleep.
   - A session nobody runs is not watched.
-- **A link that a question brought up while `RunAsync` waited for its next attempt is watched at once.** It was looked at only when that wait ended, up to two minutes later.
+- **A link that a question brought up while `RunAsync` waited for its next attempt is watched at once.** It was looked at only when that wait ended, up to two minutes later. Once the hub has accepted it, it also ends a run of refusals: before, one refusal after that link dropped could end `RunAsync` at once.
 - `ReplyAsync` is not changed: it already went out beside a question under way. A test now holds it to that.
 - Same rules as the Python SDK (its `docs/follow-the-computer-porting.md`). Tests: `tests/Thalovant.Sdk.Tests/MovesTests.cs`.
 

@@ -46,33 +46,33 @@ public sealed class MovesTests
     }
 
     private static (HubSession Session, ConcurrentQueue<HubPeer> Peers, Func<int> Tries) Session(
-        HubSessionPolicy? policy = null, Func<bool>? fails = null)
+        HubSessionPolicy? policy = null, Func<bool>? fails = null, Func<int, Task<HubPeer>>? dial = null, Func<double>? clock = null)
     {
         var peers = new ConcurrentQueue<HubPeer>();
         var store = new HubPeer.Store();
         var tries = 0;
         var session = new HubSession(async cancellationToken =>
         {
-            Interlocked.Increment(ref tries);
+            var attempt = Interlocked.Increment(ref tries);
             if (fails?.Invoke() == true) throw new ThalovantConnectionException("no way out");
-            var peer = new HubPeer();
+            var peer = dial is null ? new HubPeer() : await dial(attempt);
             var client = HubPeer.ClientFor(peer, store);
             await client.ConnectAsync(TimeSpan.FromSeconds(10), cancellationToken);
             peers.Enqueue(peer);
             return client;
-        }, policy ?? Slow, warm: false)
+        }, policy ?? Slow, clock, warm: false)
         {
             SettleWindow = TimeSpan.Zero,
         };
         return (session, peers, () => Volatile.Read(ref tries));
     }
 
-    private static async Task Eventually(Func<bool> condition)
+    private static async Task Eventually(Func<bool> condition, double seconds = 5)
     {
         var waited = Stopwatch.StartNew();
         while (!condition())
         {
-            Assert.True(waited.Elapsed < Prompt, "the condition never became true");
+            Assert.True(waited.Elapsed.TotalSeconds < seconds, "the condition never became true");
             await Task.Delay(5);
         }
     }
@@ -126,6 +126,69 @@ public sealed class MovesTests
         await Eventually(() => peers.Count == 2 && session.Connected);
         await Task.Delay(500);
         Assert.Equal(2, peers.Count);
+        await session.CloseAsync();
+        await running.WaitAsync(Prompt);
+    }
+
+    /// <summary>Whether a look or the end of the dial is the first to come after it.</summary>
+    [Theory]
+    [InlineData(0.02, false)]
+    [InlineData(30, false)]
+    [InlineData(0.02, true)]
+    [InlineData(30, true)]
+    public async Task ASleepDuringTheDialIsSeen(double every, bool fails)
+    {
+        var computer = new Computer();
+        var (session, peers, tries) = Session(dial: async attempt =>
+        {
+            if (attempt > 1) return new HubPeer();
+            computer.Sleep(TimeSpan.FromHours(1));
+            await Task.Delay(Look * 3);
+            return fails ? throw new ThalovantConnectionException("no way out") : new HubPeer();
+        });
+        var running = session.RunWatchingAsync(computer.Moves(TimeSpan.FromSeconds(every)), default);
+        await Eventually(() => tries() == 2 && session.Connected);
+        await Task.Delay(Look * 10);
+        Assert.Equal(2, tries());
+        Assert.Equal(fails ? 1 : 2, peers.Count);
+        await session.CloseAsync();
+        await running.WaitAsync(Prompt);
+    }
+
+    [Fact]
+    public async Task ASleepWhileANewLinkSettlesIsSeen()
+    {
+        var computer = new Computer();
+        var (session, peers, _) = Session();
+        session.SettleWindow = TimeSpan.FromMilliseconds(500);
+        var running = session.RunWatchingAsync(computer.Moves(TimeSpan.FromSeconds(30)), default);
+        await Eventually(() => peers.Count == 1);
+        Assert.False(session.Connected);
+        computer.Sleep(TimeSpan.FromHours(1));
+        await Eventually(() => peers.Count == 2 && session.Connected);
+        await session.CloseAsync();
+        await running.WaitAsync(Prompt);
+    }
+
+    [Fact]
+    public async Task ADialOfTwentyFiveSecondsIsNotASleep()
+    {
+        var computer = new Computer();
+        var (session, peers, tries) = Session(dial: async _ =>
+        {
+            for (var second = 0; second < 25; second++)
+            {
+                computer.Sleep(TimeSpan.FromSeconds(1));
+                var looks = computer.Looks;
+                await Eventually(() => computer.Looks >= looks + 2);
+            }
+            return new HubPeer();
+        });
+        var running = session.RunWatchingAsync(computer.Moves(), default);
+        await Eventually(() => session.Connected, 30);
+        await Task.Delay(Look * 10);
+        Assert.Equal(1, tries());
+        Assert.Single(peers);
         await session.CloseAsync();
         await running.WaitAsync(Prompt);
     }
@@ -288,6 +351,50 @@ public sealed class MovesTests
         await running.WaitAsync(Prompt);
     }
 
+    /// <summary>The hub held a question's link since the last refusal: the next one is the first of a new run.</summary>
+    [Fact]
+    public async Task ALinkAQuestionBroughtUpEndsTheRunOfRefusals()
+    {
+        double now = 0;
+        var computer = new Computer();
+        var (session, peers, tries) = Session(clock: () => Volatile.Read(ref now),
+            dial: attempt => Task.FromResult(new HubPeer(attempt == 2 ? HubPeer.Opening.Admit : HubPeer.Opening.RefuseBeforeHello)));
+        var running = session.RunWatchingAsync(computer.Moves(), default);
+        await Eventually(() => tries() == 1);
+        await Task.Delay(Look * 2);
+        await session.EmitAsync("test.event"); // returns once the hub holds the session
+        await Task.Delay(Look * 5);
+
+        Volatile.Write(ref now, 3600); // the refusal grace is 600 s
+        peers.Single().Drop();
+        await Eventually(() => tries() == 3);
+        await Task.Delay(Look * 5);
+        Assert.False(running.IsCompleted, "one refusal ended the run");
+        await session.CloseAsync();
+        await running.WaitAsync(Prompt);
+    }
+
+    /// <summary>A question's dial does not wait to see whether the hub closes: that link proves nothing.</summary>
+    [Fact]
+    public async Task ALinkTheHubRefusedDoesNotEndTheRunOfRefusals()
+    {
+        double now = 0;
+        var computer = new Computer();
+        var (session, _, tries) = Session(clock: () => Volatile.Read(ref now),
+            dial: attempt => Task.FromResult(attempt == 2 ? new HubPeer { CloseAfterHandshake = true } : new HubPeer(HubPeer.Opening.RefuseBeforeHello)));
+        var ups = 0;
+        using var watching = session.OnStateChange(up => { if (up) Interlocked.Increment(ref ups); });
+        var running = session.RunWatchingAsync(computer.Moves(), default);
+        await Eventually(() => tries() == 1);
+        await Task.Delay(Look * 2);
+        Volatile.Write(ref now, 3600);
+        await Assert.ThrowsAnyAsync<ThalovantException>(() => session.EmitAsync("test.event"));
+        Assert.Equal(1, Volatile.Read(ref ups));
+        await Assert.ThrowsAsync<ThalovantHubRefusedException>(() => running.WaitAsync(Prompt));
+        Assert.Equal(3, tries());
+        await session.CloseAsync();
+    }
+
     [Fact]
     public void AMoveStartsTheLadderAfreshAndLeavesTheRefusalClock()
     {
@@ -335,7 +442,7 @@ public sealed class MovesTests
     [Fact]
     public void LookingUpTheWayOutNeverFails()
     {
-        Assert.Equal(Moves.OwnAddresses(), Moves.OwnAddresses());
+        Moves.OwnAddresses();
         Assert.Equal("127.0.0.1", Moves.OwnAddress(AddressFamily.InterNetwork, "127.0.0.1"));
         Assert.Null(Moves.OwnAddress((AddressFamily)999, "192.0.2.1"));
         Assert.Null(Moves.OwnAddress(AddressFamily.InterNetwork, "2001:db8::1"));

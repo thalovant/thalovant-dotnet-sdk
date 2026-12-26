@@ -21,6 +21,9 @@ namespace Thalovant
         private readonly TimeSpan _every;
         private (string? V4, string? V6) _here;
 
+        /// <summary>A move seen by <see cref="WhileAsync"/>, for the next <see cref="MovedAsync"/> to tell.</summary>
+        private bool _untold;
+
         internal Moves()
             : this(OwnAddresses, () => DateTime.UtcNow, TimeSpan.FromSeconds(2))
         {
@@ -38,7 +41,31 @@ namespace Thalovant
         }
 
         /// <summary>From here on, a move is one away from the network of this moment.</summary>
-        internal void Settle() => _here = _look();
+        internal void Settle()
+        {
+            _here = _look();
+            _untold = false;
+        }
+
+        /// <summary>
+        /// Keeps looking while <paramref name="work"/> runs. A move meanwhile does
+        /// not end it, and is told by the next <see cref="MovedAsync"/>. Each look
+        /// is timed, not the work: a dial that takes long is not a sleep.
+        /// </summary>
+        internal async Task WhileAsync(Func<Task> work)
+        {
+            using var over = new CancellationTokenSource();
+            var moved = MovedAsync(over.Token);
+            try
+            {
+                await work().ConfigureAwait(false);
+            }
+            finally
+            {
+                over.Cancel();
+                _untold = await moved.ConfigureAwait(false);
+            }
+        }
 
         /// <summary>
         /// True once the computer has moved, false when cancelled first.
@@ -50,6 +77,11 @@ namespace Thalovant
         /// </remarks>
         internal async Task<bool> MovedAsync(CancellationToken cancellationToken)
         {
+            if (_untold)
+            {
+                _untold = false;
+                return true;
+            }
             while (true)
             {
                 var now = _look();

@@ -6,14 +6,16 @@ Known issues, technical debt and review decisions, each tied to the code and the
 
 `HubSession.RunAsync` held a dead link until the operating system gave up on the connection. It now replaces it (`Moves.cs`, `Session.cs` `RunWatchingAsync` and `DropIfHeldAsync`; `MovesTests.cs`).
 
+Fixed with it: a link that a question brought up did not reset that run's refusal clock, so one refusal after it dropped could end `RunAsync`. It does now, once the hub has accepted the link (`ThalovantClient.LinkAccepted`). A question's own dial does not wait for the settle window, so a link that merely came up proves nothing: a hub that refuses every dial would then never be given up on.
+
 Known limits:
 
-- A temporary IPv6 address that is renewed, a VPN that starts, or a clock put forward by more than 20 seconds replaces a link that may still have worked. It costs one reconnection, never a question.
+- A VPN that changes neither of the two addresses looked at (`Moves.OwnAddresses`; a split tunnel can) is not noticed, even when the way to the hub changed.
+- A temporary IPv6 address that is renewed, a VPN that changes one of the two addresses, or a clock put forward by more than 20 seconds replaces a link that may still have worked. It costs one reconnection, never a question.
 - A sleep of less than 20 seconds on the same network is not noticed.
 - This SDK has no ping of its own that needs an answer: `HiveMindWssTransport` uses a plain `ClientWebSocket`, whose keep-alive frames expect none. A link that dies without a move of this computer (the hub loses power, a router forgets the connection) still looks up until the operating system gives up on it, or a question fails on it. The Python SDK notices in about 30 seconds.
 - A question already sent when the computer moves holds up the new link until it ends, at most its own timeout.
 - A `ReplyAsync` still under way when the link is replaced throws `ThalovantConnectionException`: only calls that hold the session are waited for.
-- Older, not fixed here: a link that a question brings up while `RunAsync` waits between attempts does not reset that run's refusal clock (`LinkSupervisor.After(LinkOutcome.Up)` is called only for its own dials). After refusals, such a link and then one more refusal later than the grace, `RunAsync` gives up at once.
 
 ## 2026-12-25 - Fixed in 0.11.10: a session's question outlasted its timeout, and other review findings; open: factories that ignore cancellation
 

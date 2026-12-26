@@ -133,12 +133,13 @@ about 11 seconds with no verdict the send throws a `ThalovantConnectionException
 
 `HubSession.RunAsync` keeps a link up until the session is closed. When the computer
 has slept for more than 20 seconds or changed network, it replaces the link at once,
-where it used to wait for the operating system to give up on it. A question under way is not cut: the
-link is replaced after it.
+where it used to wait for the operating system to give up on it. A question under
+way is not cut: the link is replaced after it.
 
 It looks every 2 seconds at the addresses the computer goes out from, and sends nothing
-to do so. Any other address counts, so starting a VPN replaces the link once. Without
-`RunAsync` nothing watches.
+to do so. Any other address counts: a VPN that changes one of them replaces the link once,
+and one that leaves them alone (a split tunnel can) is not noticed. Without `RunAsync`
+nothing watches.
 
 ```csharp
 await using var session = HubSession.ForIdentity(identity);

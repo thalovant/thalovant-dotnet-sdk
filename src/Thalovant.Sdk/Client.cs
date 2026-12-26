@@ -729,6 +729,13 @@ namespace Thalovant
         /// <summary>Completes when the current link ends; null when the bus cannot say.</summary>
         internal Task? LinkStopped => Transport?.Stopped;
 
+        /// <summary>
+        /// Whether the hub is known to have held the last link, up or not. A bus a
+        /// test supplied is taken at its word.
+        /// </summary>
+        internal bool LinkAccepted => !(Transport is ISessionBus transport)
+            || (transport.Session is SessionVerdict verdict && verdict.Outcome == SessionOutcome.Accepted && verdict.Refusal() is null);
+
         /// <summary>Whether the hub ended the last link the way it refuses credentials.</summary>
         internal bool LinkRefused => Transport?.ClosedRefused ?? false;
 

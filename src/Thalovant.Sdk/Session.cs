@@ -450,6 +450,8 @@ namespace Thalovant
                     var moved = await MovedMeanwhileAsync(moves, stopped, TimeSpan.FromSeconds(Policy.ProbeSeconds), token).ConfigureAwait(false);
                     if (IsClosed) break;
                     cancellationToken.ThrowIfCancellationRequested();
+                    // A question may have dialled this one, without waiting to see whether the hub refuses it.
+                    if (held.LinkAccepted) supervisor.After(LinkOutcome.Up, _clock());
                     if (moved || !held.LinkUp)
                     {
                         try
@@ -469,7 +471,8 @@ namespace Thalovant
                 Exception failure;
                 try
                 {
-                    await ConnectAsync(token).ConfigureAwait(false);
+                    // No ping would find a link the computer slept on while it was dialled.
+                    await moves.WhileAsync(() => ConnectAsync(token)).ConfigureAwait(false);
                     supervisor.After(LinkOutcome.Up, _clock());
                     continue;
                 }

@@ -20,7 +20,7 @@
     },
     "binary": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "9fc8b73320e4fb2e4af01774753cb4b7603ca3982a547bd45b7f34a90d1a03e0",
+        "src/Thalovant.Sdk/Client.cs": "51917598092022526b27e82e454e803b5e91f513516036849a31376ccc4be56d",
         "src/Thalovant.Sdk/HiveBinary.cs": "3bb5b15b0300fc12c32196d7afdc53ab88c8f445ca1203fbbff53d3c16e72467",
         "src/Thalovant.Sdk/Transport.cs": "1b20e0c40b8451ef3477586e0382f5709b5152cc1967a80480dbac368d16212d",
         "src/Thalovant.Sdk/Wire.cs": "be690ab4aa60c7d546f15e98199739bc4f672225d35c0f185751352513d86061"
@@ -138,7 +138,7 @@
     },
     "conversation": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "9fc8b73320e4fb2e4af01774753cb4b7603ca3982a547bd45b7f34a90d1a03e0",
+        "src/Thalovant.Sdk/Client.cs": "51917598092022526b27e82e454e803b5e91f513516036849a31376ccc4be56d",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a"
       },
       "reason": "CarryConversation and the client's per-session memory, run against the shared conversation vectors on net8.0 and net9.0.",
@@ -172,15 +172,16 @@
     },
     "home-link": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "9fc8b73320e4fb2e4af01774753cb4b7603ca3982a547bd45b7f34a90d1a03e0",
+        "src/Thalovant.Sdk/Client.cs": "51917598092022526b27e82e454e803b5e91f513516036849a31376ccc4be56d",
         "src/Thalovant.Sdk/Errors.cs": "671521874f8e510a3b961ccd59937d82269a6d08ccdcf45ac7415ef2476950e3",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
         "src/Thalovant.Sdk/Home.cs": "653ae68637ddc9fed30f9155932d5691b91e794f29762d399c59129832c73675",
+        "src/Thalovant.Sdk/Moves.cs": "29eac6e003682ff7981ed446a1a3ff51823d5eedf145627d4cd1ef976436efbb",
         "src/Thalovant.Sdk/Noise.cs": "6f2003b397b0c60e438af9bbec818918bcc7ff3bf10f03a8ff1ff38f085e5af3",
-        "src/Thalovant.Sdk/Session.cs": "afc316fa7f5d1bad2b70a2549751e558518b05042481f54c0807aa1acf1a2187",
+        "src/Thalovant.Sdk/Session.cs": "97389597f5394808a8d823ba0601e0969f7af307e5f75c3883cdaa77bf1f0fb5",
         "src/Thalovant.Sdk/Transport.cs": "1b20e0c40b8451ef3477586e0382f5709b5152cc1967a80480dbac368d16212d"
       },
-      "reason": "ThalovantHome (Home.cs) holds the contract: the code lists; the portable plain-speech rules in linear time (a tag is < or </ and an ASCII letter up to the next unquoted >, numeric references, the five XML entities and nbsp, Unicode White_Space); the response; and the answer inside the hub's 10 s counted from arrival. The handler runs detached and is answered timeout at the deadline whatever it does. A reply that could only go out late is withdrawn: its wait for the send lock is cancelled, so it is never sent and the link is left as it was. ThalovantContext.StripSsml (Events.cs) uses the same tag rule for display text. ThalovantClient.ReplyAsync and AnswerHomeRequests (Client.cs) send the answer as an OVOS-MSG-1 section 5.2 reply built from ThalovantEvent.Context, with no destination when it had no source. Keeping the link up: Transport.cs reads 1000, 1005 and 1008 as a refusal (CloseRefuses) during the handshake, or within 750 ms after it while nothing from the hub has decrypted under the session's keys. Any decrypted frame counts: JSON, WIRE-1, a chunk, or the encrypted HELLO. Such a refusal right after an XX handshake is ThalovantClientKeyRejectedException (Errors.cs), a ThalovantHubRefusedException naming both key folders; after KK it stays a plain refusal. Transport.cs also treats a Noise answer that does not authenticate and a 401/403 upgrade (read from the message on netstandard2.1) as refusals, follows a failed KK with one XX at once, and reports a key that contradicts its pin (Noise.cs) as ThalovantHubKeyChangedException. Session.cs asks a pure LinkSupervisor after every attempt, stops at once on a changed hub key or a rejected client key, and re-waits settle, probe and retry on a Stopwatch. home-link-vectors.json runs through a real HiveMindWssTransport, its queued cases on a link whose send path another frame holds. link-keeping-vectors.json runs its close and supervise cases against the pure functions and its handshake cases as a kept link connects, against a loopback hub doing the WebSocket upgrade and the Noise handshake for real and pinning a client's first key as hivemind-core does.",
+      "reason": "ThalovantHome (Home.cs) holds the contract: the code lists; the portable plain-speech rules in linear time (a tag is < or </ and an ASCII letter up to the next unquoted >, numeric references, the five XML entities and nbsp, Unicode White_Space); the response; and the answer inside the hub's 10 s counted from arrival. The handler runs detached and is answered timeout at the deadline whatever it does. A reply that could only go out late is withdrawn: its wait for the send lock is cancelled, so it is never sent and the link is left as it was. ThalovantContext.StripSsml (Events.cs) uses the same tag rule for display text. ThalovantClient.ReplyAsync and AnswerHomeRequests (Client.cs) send the answer as an OVOS-MSG-1 section 5.2 reply built from ThalovantEvent.Context, with no destination when it had no source. Keeping the link up: Transport.cs reads 1000, 1005 and 1008 as a refusal (CloseRefuses) during the handshake, or within 750 ms after it while nothing from the hub has decrypted under the session's keys. Any decrypted frame counts: JSON, WIRE-1, a chunk, or the encrypted HELLO. Such a refusal right after an XX handshake is ThalovantClientKeyRejectedException (Errors.cs), a ThalovantHubRefusedException naming both key folders; after KK it stays a plain refusal. Transport.cs also treats a Noise answer that does not authenticate and a 401/403 upgrade (read from the message on netstandard2.1) as refusals, follows a failed KK with one XX at once, and reports a key that contradicts its pin (Noise.cs) as ThalovantHubKeyChangedException. Session.cs asks a pure LinkSupervisor after every attempt, stops at once on a changed hub key or a rejected client key, and re-waits settle, probe and retry on a Stopwatch. home-link-vectors.json runs through a real HiveMindWssTransport, its queued cases on a link whose send path another frame holds. link-keeping-vectors.json runs its close and supervise cases against the pure functions and its handshake cases as a kept link connects, against a loopback hub doing the WebSocket upgrade and the Noise handshake for real and pinning a client's first key as hivemind-core does. Reference 526244e701c4 (follow-the-computer): while RunAsync runs, a sleep (a 2 s look that took over 20 s by the wall clock) or another own address replaces the link at once, never under a question, and with no link dials at once on a fresh ladder with the refusal clock going on (Moves.cs, MovesTests); ReplyAsync already went out beside a question. The looks go on during a dial, since no ping here would find a link the computer slept on while it came up; the dial as a whole is not timed. A link a question brought up resets the refusal clock once the hub accepted it.",
       "status": "required",
       "tests": {
         "tests/Thalovant.Sdk.Tests/ConformanceRecord.cs": "1b478cc4d8a1eca5ce5776acdf09e3f095e346011a7c8e0f1dc764bd3aa4cdbb",
@@ -190,7 +191,9 @@
         "tests/Thalovant.Sdk.Tests/HomeLinkVectorTests.cs": "33e50d9451527d8c6816333f19158aa6556bf098e53aa68d64ec066c6513d6f5",
         "tests/Thalovant.Sdk.Tests/HubPeer.cs": "b7ae74368cda1a2ba70a2e4f659d73d6543c214366b687a592be66ca931fbbca",
         "tests/Thalovant.Sdk.Tests/LinkKeepingVectorTests.cs": "72e7806a4cb9628fd4274fa1fedde95345134e60a0db1b3f039738e8f268caa1",
-        "tests/Thalovant.Sdk.Tests/LoopbackHub.cs": "081b846c830d66801174e6f430ba5a7a9f7b3b4d96c35aeabc49cf6d07bd1170"
+        "tests/Thalovant.Sdk.Tests/LoopbackHub.cs": "081b846c830d66801174e6f430ba5a7a9f7b3b4d96c35aeabc49cf6d07bd1170",
+        "tests/Thalovant.Sdk.Tests/MovesTests.cs": "d6fb6e57aaa25c7cd9090afb186053b892781c2e2bf448cced263d9fa453a94f",
+        "tests/Thalovant.Sdk.Tests/SilencingProxy.cs": "5803b4027ea48d31afa0306a8d41f2438c2eacb973f67c1917010883e9a6ecc1"
       },
       "vectors": {
         "home-link-vectors.json": "tests/Thalovant.Sdk.Tests/Fixtures/home-link-vectors.json",
@@ -253,7 +256,7 @@
     },
     "mesh": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "9fc8b73320e4fb2e4af01774753cb4b7603ca3982a547bd45b7f34a90d1a03e0",
+        "src/Thalovant.Sdk/Client.cs": "51917598092022526b27e82e454e803b5e91f513516036849a31376ccc4be56d",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a"
       },
       "reason": "OnHive over the five hive kinds, and PropagateAsync/EscalateAsync/BroadcastAsync. Run against the shared mesh vectors.",
@@ -268,11 +271,11 @@
     },
     "refusal": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "9fc8b73320e4fb2e4af01774753cb4b7603ca3982a547bd45b7f34a90d1a03e0",
+        "src/Thalovant.Sdk/Client.cs": "51917598092022526b27e82e454e803b5e91f513516036849a31376ccc4be56d",
         "src/Thalovant.Sdk/Errors.cs": "671521874f8e510a3b961ccd59937d82269a6d08ccdcf45ac7415ef2476950e3",
         "src/Thalovant.Sdk/Refusal.cs": "dff4e8b79ceb6816b1386c9079f648e057647f472ae65aaaf5c5a74484d6a8f8",
         "src/Thalovant.Sdk/Runtime.cs": "dc2d6c76c8dc969021fc5651bef9321dbc3af5f5634728d560fc86defbf1260a",
-        "src/Thalovant.Sdk/Session.cs": "afc316fa7f5d1bad2b70a2549751e558518b05042481f54c0807aa1acf1a2187"
+        "src/Thalovant.Sdk/Session.cs": "97389597f5394808a8d823ba0601e0969f7af307e5f75c3883cdaa77bf1f0fb5"
       },
       "reason": "Refusal.BelongsToAsk() and Refusal.ErrorFor() in src/Thalovant.Sdk/Refusal.cs, applied by AskState.Process() and AskAsync() in Client.cs, which counts asks, queries and fire-and-forget utterances inside the shared grace window -- recorded once connected and immediately before the publish, and kept when that publish throws. ThalovantPolicyDeniedException carries Quota -- read from every numeric shape a JsonValue holds -- and ThalovantUnansweredException is new; both remain ThalovantRuntimeException. Run against the shared refusal vectors plus collector-level cases. An ask or query the hub finishes (ovos.utterance.handled, hive.query.complete) with no speech and no failure throws ThalovantNoReplyException, a ThalovantTimeoutException; without the end marker, no speech and no failure event, the deadline is the plain ThalovantTimeoutException; HubSession keeps its link on it, and AskAsync records the silent turn's conversation state before throwing. Run against every case of the shared no-reply vectors in NoReplyVectorTests.",
       "status": "required",
@@ -290,10 +293,10 @@
     },
     "runtime": {
       "implementation": {
-        "src/Thalovant.Sdk/Client.cs": "9fc8b73320e4fb2e4af01774753cb4b7603ca3982a547bd45b7f34a90d1a03e0",
+        "src/Thalovant.Sdk/Client.cs": "51917598092022526b27e82e454e803b5e91f513516036849a31376ccc4be56d",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
         "src/Thalovant.Sdk/Runtime.cs": "dc2d6c76c8dc969021fc5651bef9321dbc3af5f5634728d560fc86defbf1260a",
-        "src/Thalovant.Sdk/Session.cs": "afc316fa7f5d1bad2b70a2549751e558518b05042481f54c0807aa1acf1a2187",
+        "src/Thalovant.Sdk/Session.cs": "97389597f5394808a8d823ba0601e0969f7af307e5f75c3883cdaa77bf1f0fb5",
         "src/Thalovant.Sdk/SessionVerdict.cs": "0e34708cdf9bb056a47747cb45084e965aa53384cb45730349a8fbf35e1f38a4",
         "src/Thalovant.Sdk/Transport.cs": "1b20e0c40b8451ef3477586e0382f5709b5152cc1967a80480dbac368d16212d"
       },
@@ -315,18 +318,22 @@
     },
     "session": {
       "implementation": {
+        "src/Thalovant.Sdk/Moves.cs": "29eac6e003682ff7981ed446a1a3ff51823d5eedf145627d4cd1ef976436efbb",
         "src/Thalovant.Sdk/Question.cs": "59dc365f753dbc74e7c91b234d82181d4f6e3f828a1e7795d2ba5a1434690bf0",
-        "src/Thalovant.Sdk/Session.cs": "afc316fa7f5d1bad2b70a2549751e558518b05042481f54c0807aa1acf1a2187"
+        "src/Thalovant.Sdk/Session.cs": "97389597f5394808a8d823ba0601e0969f7af307e5f75c3883cdaa77bf1f0fb5"
       },
-      "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The connected-client factory owns failed connection cleanup; Python performs that dial internally and retains failed retirement before replacement. HubSession also keeps a link: ConnectAsync settles a new link for 0.75 s so a close right after the handshake reads as a refusal, and RunAsync redials on the ladder and treats refusals as not yet admitted for HubSessionPolicy.RefusalGraceSeconds; run against an in-memory hub that completes the real Noise handshake. Reference 6b71813d4c50 (Python #135): one deadline and one recovery window cross the session, the client and the wait for the send lock; a question out of time or given up in line is withdrawn and its link kept (QuestionDeadlineTests).",
+      "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The connected-client factory owns failed connection cleanup; Python performs that dial internally and retains failed retirement before replacement. HubSession also keeps a link: ConnectAsync settles a new link for 0.75 s so a close right after the handshake reads as a refusal, and RunAsync redials on the ladder and treats refusals as not yet admitted for HubSessionPolicy.RefusalGraceSeconds; run against an in-memory hub that completes the real Noise handshake. Reference 6b71813d4c50 (Python #135): one deadline and one recovery window cross the session, the client and the wait for the send lock; a question out of time or given up in line is withdrawn and its link kept (QuestionDeadlineTests). Reference 526244e701c4 (follow-the-computer): while RunAsync runs, a sleep (a 2 s look that took over 20 s by the wall clock) or another own address replaces the link at once, never under a question, and with no link dials at once on a fresh ladder with the refusal clock going on (Moves.cs, MovesTests); ReplyAsync already went out beside a question. The looks go on during a dial, since no ping here would find a link the computer slept on while it came up; the dial as a whole is not timed. A link a question brought up resets the refusal clock once the hub accepted it.",
       "status": "required",
       "tests": {
         "tests/Thalovant.Sdk.Tests/HomeLinkSessionTests.cs": "2f2a8d0cfec8810c750d26da8971ace904a0f072141fc7974d3208e513b7092b",
         "tests/Thalovant.Sdk.Tests/HubPeer.cs": "b7ae74368cda1a2ba70a2e4f659d73d6543c214366b687a592be66ca931fbbca",
+        "tests/Thalovant.Sdk.Tests/LoopbackHub.cs": "081b846c830d66801174e6f430ba5a7a9f7b3b4d96c35aeabc49cf6d07bd1170",
+        "tests/Thalovant.Sdk.Tests/MovesTests.cs": "d6fb6e57aaa25c7cd9090afb186053b892781c2e2bf448cced263d9fa453a94f",
         "tests/Thalovant.Sdk.Tests/QuestionDeadlineTests.cs": "0e191920940cf9033e3faa9ae73f25b52ed8fc435ad31fdfac6e33f664aae4c3",
         "tests/Thalovant.Sdk.Tests/QuestionOverADroppedLinkTests.cs": "bf6f2b1c553f94d557f63b6b221120ec76bb0ca13adb6f11685754bfdbb0c6fe",
         "tests/Thalovant.Sdk.Tests/ReviewFollowupTests.cs": "f05eb7a8ea05928f45af1192f7e52e179f5e13926313f390bd29479ac825f848",
-        "tests/Thalovant.Sdk.Tests/SessionInventoryTests.cs": "1575824c5def71c991a2dcb1941db63929eaa262e6456b96aa5f9d1032a97b0f"
+        "tests/Thalovant.Sdk.Tests/SessionInventoryTests.cs": "1575824c5def71c991a2dcb1941db63929eaa262e6456b96aa5f9d1032a97b0f",
+        "tests/Thalovant.Sdk.Tests/SilencingProxy.cs": "5803b4027ea48d31afa0306a8d41f2438c2eacb973f67c1917010883e9a6ecc1"
       }
     }
   },
@@ -368,7 +375,8 @@
     "3518b4993cd90d5e37c54bced7ac4e817c0da2f816111dbabd1633d050d24a4f",
     "3d1da709c8ed4b3bf79e808df8031e3def8ce26675e05f30e0f8c63571fbdd24",
     "afabee10879a75fdb9076de0201c261d65301f41fc5b6206e5b09b5df0efe72b",
-    "6b71813d4c50838a85d5b83c4920dad19d0f2e4155e74d413f229db9b833ad4e"
+    "6b71813d4c50838a85d5b83c4920dad19d0f2e4155e74d413f229db9b833ad4e",
+    "526244e701c48b311d27d677bc4cdc1ed3bb899e59047e4c53a5974c09920a0d"
   ],
   "schema_version": 1
 }

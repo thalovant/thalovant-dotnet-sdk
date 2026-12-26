@@ -1,5 +1,25 @@
 # Maintenance Report
 
+## 2026-12-26 - 0.11.13, review of the change below
+
+Why: three automated review comments on #76, all valid, and one gap found on the Go port: a sleep during a dial was lost, and this SDK has no ping that would find the dead link later.
+
+Changed: `Moves.cs` (`WhileAsync`: the 2 s looks go on during a dial; the dial as a whole is not timed), `Session.cs` and `Client.cs` (`LinkAccepted`: a link that a question brought up resets the run's refusal clock once the hub has accepted it, not as soon as it is up), README, FAQ, AUDIT and CHANGELOG (a VPN counts only when it changes one of the two addresses), `contracts/sdk-parity.json`. `LookingUpTheWayOutNeverFails` no longer compares two live lookups.
+
+Verification: `MovesTests`, now 22 cases, passed 10 times in a row on net9.0. Each fix taken out fails its own tests, and so do two tempting shortcuts: resetting the refusal clock on any link that came up, and timing the whole dial. The full suite passes on net9.0, and the net8.0 build of it on the .NET 9 runtime: 1182 tests each. `dotnet pack` and `check-sdk-parity.py --consumer thalovant-dotnet-sdk` pass. The Node interop check and the freeze measurement were not run again. Not tried: a real sleep, a real hub, Windows, Unity.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: checked each comment against the code, wrote the fixes, the tests and these notes. Oversight: task set by the owner; no line-by-line human review.
+
+## 2026-12-26 - 0.11.13, a session follows a sleep and a new network
+
+Why: a link does not survive a sleep or a change of network, but nothing says so, and `HubSession.RunAsync` held the dead one. Ported from the Python SDK (`docs/follow-the-computer-porting.md` there) and the Rust one (0.19.22).
+
+Changed: `Moves.cs` (new: the watcher), `Session.cs` (`RunWatchingAsync`, `MovedMeanwhileAsync`, `DropIfHeldAsync`, `LinkSupervisor.Moved`), `MovesTests.cs` and `SilencingProxy.cs` (new), `contracts/sdk-parity.json` (reference 526244e701c4), the version, README, FAQ, AUDIT, QUICK_FACTS, SUGGESTIONS. `ReplyAsync` already went out beside a question, so it only got a test. `RunAsync` now also wakes up when a question brings the link up while it waits for its next attempt; without that, a move could leave that link in place.
+
+Verification: `MovesTests` (14 cases) passed 10 times in a row on net9.0. With the watcher switched off 6 of them fail, and each of four smaller faults put in on purpose fails at least one. The full suite passes on net9.0, and the net8.0 build of it on the .NET 9 runtime (no .NET 8 runtime on that computer): 1174 tests each. `dotnet pack`, the Node interop check and `check-sdk-parity.py --consumer thalovant-dotnet-sdk` pass. A process with a session on the loopback hub was frozen for 25 s: a new link 1.01 s after it woke up, of which 0.75 s is the settle window. With the old connection silent and unclosed, a new link 1.97 s after the move. One measurement each. Not tried: a real sleep, a real hub, Windows, Unity.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: wrote the change, the tests and these notes. Oversight: task set by the owner; no line-by-line human review.
+
 ## 2026-12-25 - 0.11.12, the rest of the gap before the line
 
 Why: the automated review of the Swift port (thalovant-swift-sdk #69) found the same gap there. `SendGate` counted as waiting only once the transport called `EnterAsync`, so a question given up just before that was not marked held back.

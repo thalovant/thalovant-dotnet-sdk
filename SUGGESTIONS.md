@@ -1,5 +1,11 @@
 # Suggestions: thalovant-dotnet-sdk
 
+## Notice a dead link without a move
+
+- **Problem:** `HiveMindWssTransport` sends keep-alive frames that expect no answer, so a link that dies while the computer stays where it is (the hub loses power, a router forgets the connection) looks up for many minutes, and `HubSession.RunAsync` holds it. The Python SDK's ping finds it in about 30 seconds. `RunAsync` follows a sleep and a new network since 0.11.13, not this.
+- **Proposal:** a ping that needs an answer. `ClientWebSocketOptions.KeepAliveTimeout` does it on .NET 9 and later only; for `net8.0` and `netstandard2.1` it takes a message the hub answers, which the platform contracts must name first.
+- **Impact:** medium. Home Assistant style links stop missing requests after a hub's power cut.
+
 ## Keep a 422's echoed words out of `Problem` and `Body` (after the Python reference)
 
 - **Problem:** `ThalovantApiException.Problem` and `Body` keep the whole answer. On routes outside the API's no-echo list, a 422 echoes the request in `errors[].input` and `ctx`, so a logger that destructures exception properties writes a person's words. The shared `api-error-vectors.json` requires `problem` to keep them today.

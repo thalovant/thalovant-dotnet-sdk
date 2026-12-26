@@ -1,5 +1,15 @@
 # Maintenance Report
 
+## 2026-12-26 - a sign-in test no longer stops a release, and tests alone no longer make one
+
+Why: the publish run of 0.11.14 (52021074570) failed in `BrowserLoginTests.TheAcceptedTabWaitsAsLongAsTheSignInTakes`, though CI had passed on the same commit. The test waits 300 ms and then required the clock to show 300 ms; a timer can fire a moment early.
+
+Changed: that last assertion is gone. The one before it, that the tab has no answer yet after the delay, is what the test is about. `auto-release.yml` no longer counts `tests` as a reason for a release: the package does not contain them, so a new version would have been the old one again. `contracts/sdk-parity.json` has the new digest of the test file. No SDK source, no version.
+
+Verification: on the net9.0 build, the 279 browser sign-in tests pass, the changed test 20 times in a row, and the 119 recorded sign-in cases equal `contracts/conformance-results.json`. The rest is left to CI.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: read the failed run, changed the test and the release rule, wrote this entry. Oversight: task set by the owner; CI; no line-by-line human review.
+
 ## 2026-12-26 - 0.11.14, the WebSocket link pings its hub on .NET 9 and later
 
 Why: a hub that vanished while the computer stayed put was found out only by a question that failed. The Python, Rust and Kotlin SDKs already ping.

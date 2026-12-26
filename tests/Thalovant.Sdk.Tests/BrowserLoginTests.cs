@@ -907,14 +907,12 @@ public sealed class BrowserLoginTests
         var port = listener.Start();
         try
         {
-            var clock = Stopwatch.StartNew();
             var tab = BrowserTab.SendAsync(port, "GET", "/callback?code=c&state=the-state");
             Assert.NotNull(await listener.WaitAsync(Patience, CancellationToken.None));
             await Task.Delay(300);
             Assert.False(tab.IsCompleted);
             listener.Finish(true);
             Assert.Contains("Signed in to Thalovant. You can close this tab.", (await tab.WaitAsync(Patience)).Body, StringComparison.Ordinal);
-            Assert.True(clock.Elapsed >= TimeSpan.FromMilliseconds(300));
         }
         finally
         {

@@ -52,7 +52,6 @@ jobs:
 
           RELEVANT_PATHS = [
               "src",
-              "tests",
               "Thalovant.Sdk.sln",
               "LICENSE",
           ]

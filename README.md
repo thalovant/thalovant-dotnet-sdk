@@ -23,8 +23,8 @@ The full guide lives at <https://docs.thalovant.com/developers/sdks/dotnet/>.
 
 ## Requirements
 
-- .NET 8 (`net8.0`), or `netstandard2.1` for Unity 2021+. The `net8.0` build
-  has zero external dependencies; the `netstandard2.1` target only depends on
+- .NET 8 or later (`net8.0`, `net9.0`), or `netstandard2.1` for Unity 2021+. The
+  `net8.0` and `net9.0` builds have zero external dependencies; the `netstandard2.1` target only depends on
   `System.Text.Json`.
 - A Thalovant account with API access for authenticated control-plane actions.
 - A hub id or slug, and a client identity for that hub.
@@ -140,6 +140,10 @@ It looks every 2 seconds at the addresses the computer goes out from, and sends 
 to do so. Any other address counts: a VPN that changes one of them replaces the link once,
 and one that leaves them alone (a split tunnel can) is not noticed. Without `RunAsync`
 nothing watches.
+
+On .NET 9 and later, a hub that is gone without a word (a power cut, a router that forgot
+the connection) is noticed too, within about half a minute. On .NET 8 and in Unity it takes a
+question that goes unanswered.
 
 ```csharp
 await using var session = HubSession.ForIdentity(identity);

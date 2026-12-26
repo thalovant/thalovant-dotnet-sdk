@@ -2,6 +2,19 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2026-12-26 - Fixed in 0.11.14 on .NET 9 and later: a hub that is gone without a word kept its link; open: .NET 8 and Unity
+
+`HiveMindWssTransport` now asks for a sign of life after 20 seconds of silence and ends the link when nothing comes back within 10 (`Transport.cs` `PingAfter`, `PingWait`; `PingTests.cs`). It is the runtime's own ping (`ClientWebSocketOptions.KeepAliveTimeout`), which is why the package has a `net9.0` build.
+
+.NET reports that end in three ways, and each was mishandled or would have been: a read ends as a cancellation, which `ReceiveLoopAsync` took for a disconnect; a socket given up while a handler runs just stops being open, which ended the loop without a word; and a write under way ends as a cancellation nobody asked for (`RunOwnedSendAsync`).
+
+Known limits:
+
+- **.NET 8 and Unity** have no such ping (see `SUGGESTIONS.md`).
+- **A handler that blocks.** Handlers run on the thread that reads. One that blocks for about 30 seconds while messages of the hub wait can lose a sound link, because the hub's answer waits behind them. Seen in a trial with shortened times on the .NET 9.0 runtime.
+- **A long upload on a slow line.** The hub's answer cannot come before the hub has read what was written ahead of the ping. If that takes more than 10 seconds and the hub says nothing meanwhile, a sound link is dropped. The Python SDK has the same limit. Read, not measured.
+- Tried on loopback hubs with shortened times, not on a hub that lost its power.
+
 ## 2026-12-26 - Fixed in 0.11.13: a link did not follow a sleep or a new network; open: what it cannot tell
 
 `HubSession.RunAsync` held a dead link until the operating system gave up on the connection. It now replaces it (`Moves.cs`, `Session.cs` `RunWatchingAsync` and `DropIfHeldAsync`; `MovesTests.cs`).
@@ -13,7 +26,7 @@ Known limits:
 - A VPN that changes neither of the two addresses looked at (`Moves.OwnAddresses`; a split tunnel can) is not noticed, even when the way to the hub changed.
 - A temporary IPv6 address that is renewed, a VPN that changes one of the two addresses, or a clock put forward by more than 20 seconds replaces a link that may still have worked. It costs one reconnection, never a question.
 - A sleep of less than 20 seconds on the same network is not noticed.
-- This SDK has no ping of its own that needs an answer: `HiveMindWssTransport` uses a plain `ClientWebSocket`, whose keep-alive frames expect none. A link that dies without a move of this computer (the hub loses power, a router forgets the connection) still looks up until the operating system gives up on it, or a question fails on it. The Python SDK notices in about 30 seconds.
+- A link that dies without a move of this computer is found out by the ping since 0.11.14, on .NET 9 and later only (see above).
 - A question already sent when the computer moves holds up the new link until it ends, at most its own timeout.
 - A `ReplyAsync` still under way when the link is replaced throws `ThalovantConnectionException`: only calls that hold the session are waited for.
 - A link that a question makes on the new network, while `RunAsync` waits between two attempts, is compared with the address from before that wait, so it is replaced once for nothing (`Moves.MovedAsync` after `RunWatchingAsync` returns to the held link). It costs one more connection.

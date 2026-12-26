@@ -1,9 +1,9 @@
 # Suggestions: thalovant-dotnet-sdk
 
-## Notice a dead link without a move
+## Notice a dead link without a move on .NET 8 and in Unity
 
-- **Problem:** `HiveMindWssTransport` sends keep-alive frames that expect no answer, so a link that dies while the computer stays where it is (the hub loses power, a router forgets the connection) looks up for many minutes, and `HubSession.RunAsync` holds it. The Python SDK's ping finds it in about 30 seconds. `RunAsync` follows a sleep and a new network since 0.11.13, not this.
-- **Proposal:** a ping that needs an answer. `ClientWebSocketOptions.KeepAliveTimeout` does it on .NET 9 and later only; for `net8.0` and `netstandard2.1` it takes a message the hub answers, which the platform contracts must name first.
+- **Problem:** before .NET 9, `ClientWebSocket` sends keep-alive frames that expect no answer, so a link that dies while the computer stays where it is (the hub loses power, a router forgets the connection) looks up for many minutes, and `HubSession.RunAsync` holds it. On .NET 9 and later the ping finds it in about 30 seconds since 0.11.14.
+- **Proposal:** a message that every hub answers, which the platform contracts must name first. A browser page needs the same (`thalovant-node-sdk`).
 - **Impact:** medium. Home Assistant style links stop missing requests after a hub's power cut.
 
 ## Keep a 422's echoed words out of `Problem` and `Body` (after the Python reference)

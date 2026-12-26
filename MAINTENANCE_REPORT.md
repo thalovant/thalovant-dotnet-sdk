@@ -1,5 +1,17 @@
 # Maintenance Report
 
+## 2026-12-26 - 0.11.14, the WebSocket link pings its hub on .NET 9 and later
+
+Why: a hub that vanished while the computer stayed put was found out only by a question that failed. The Python, Rust and Kotlin SDKs already ping.
+
+Changed: `Thalovant.Sdk.csproj` (a `net9.0` build, 0.11.14), `Transport.cs` (`PingAfter`, `PingWait`, `HubSilent`, `ConnectAttemptAsync`, `ReceiveLoopAsync`, `RunOwnedSendAsync`), `PingTests.cs` (new), `SilencingProxy.cs` (`Stall`), `ci.yml` (the interop job gets the .NET 9 SDK, which the new build needs), `AGENTS.md`, README, FAQ, AUDIT, SUGGESTIONS, QUICK_FACTS. The times are those of the Python SDK (`WSS_HEARTBEAT_SECONDS`).
+
+Considered and left out: ping frames written by hand under `ClientWebSocket` on .NET 8. It would put this SDK's own frames between the runtime's; .NET 8 gets no more updates since November 2026.
+
+Verification, on loopback hubs with shortened times only: the five new tests pass four times in a row, and each part switched off (the wait for an answer, a read, a handler, a write that end with the link) makes one fail. The full suite passes on net9.0, and the net8.0 build of it on the .NET 9 runtime. `dotnet pack` holds the three builds. `check-sdk-parity.py --consumer thalovant-dotnet-sdk` passes. The Node interop check runs in CI only.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: wrote the change, the tests and these notes. Oversight: task set by the owner; no line-by-line human review.
+
 ## 2026-12-26 - Python reference ebc9e9832711 recorded, no code change
 
 Why: the review of thalovant-python-sdk #139 changed its session code, so its reference moved from `526244e701c4`, which was never released, to `ebc9e9832711`. Compared with this SDK: the looks during a dial (`Moves.WhileAsync`), following a link that another call made (`DropIfHeldAsync` compares the link itself) and a failed `ReplyAsync` that leaves the link to a question are already here. So is taking a handler off an old link: `DropAsync` closes the bindings before it closes the link, and no close goes on in the background, so there is none for `CloseAsync` to cancel. One small gap found on the way is in `AUDIT.md`.

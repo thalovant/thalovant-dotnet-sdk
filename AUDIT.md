@@ -10,7 +10,7 @@ Known issues, technical debt and review decisions, each tied to the code and the
 
 Known limits:
 
-- **.NET 8 and Unity** have no such ping (see `SUGGESTIONS.md`).
+- **.NET 8 and Unity** have no such ping (see `SUGGESTIONS.md`). The build decides, not the runtime: an app that targets `net8.0` gets the `net8.0` build on the .NET 9 runtime too.
 - **A handler that blocks.** Handlers run on the thread that reads. One that blocks for about 30 seconds while messages of the hub wait can lose a sound link, because the hub's answer waits behind them. Seen in a trial with shortened times on the .NET 9.0 runtime.
 - **A long upload on a slow line.** The hub's answer cannot come before the hub has read what was written ahead of the ping. If that takes more than 10 seconds and the hub says nothing meanwhile, a sound link is dropped. The Python SDK has the same limit. Read, not measured.
 - Tried on loopback hubs with shortened times, not on a hub that lost its power.

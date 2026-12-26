@@ -141,9 +141,10 @@ to do so. Any other address counts: a VPN that changes one of them replaces the 
 and one that leaves them alone (a split tunnel can) is not noticed. Without `RunAsync`
 nothing watches.
 
-On .NET 9 and later, a hub that is gone without a word (a power cut, a router that forgot
-the connection) is noticed too, within about half a minute. On .NET 8 and in Unity it takes a
-question that goes unanswered.
+In an app that targets `net9.0` or later, a hub that is gone without a word (a power cut, a
+router that forgot the connection) is noticed too, within about half a minute. In one that
+targets `net8.0`, whatever runtime it runs on, and in Unity it takes a question that goes
+unanswered.
 
 ```csharp
 await using var session = HubSession.ForIdentity(identity);

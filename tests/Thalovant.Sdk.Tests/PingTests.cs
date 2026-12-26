@@ -15,9 +15,18 @@ namespace Thalovant.Sdk.Tests;
 /// there keeps its link. Real sockets and a real handshake; the times are
 /// shortened. .NET 9 and later: before that the runtime has no such ping.
 /// </summary>
-public sealed class PingTests
+public sealed class PingTests : IAsyncLifetime
 {
-    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan Short = TimeSpan.FromSeconds(1);
+
+    /// <summary>The hub's first key derivation keeps it from reading, for over a second on a small machine.</summary>
+    public async Task InitializeAsync()
+    {
+        using var hub = new LoopbackHub();
+        Assert.Null(await hub.AttemptAsync(new HubPeer.Store()));
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
 
     private static HiveMindWssTransport Transport(int port, IHiveMindNoiseStore? store = null) => new HiveMindWssTransport(
         ThalovantIdentity.FromJson(
@@ -62,7 +71,7 @@ public sealed class PingTests
         using var watching = session.OnStateChange(up => _ = up ? Interlocked.Increment(ref ups) : Interlocked.Increment(ref downs));
         var running = session.RunAsync();
         await Eventually(() => session.Connected);
-        await Task.Delay(Short * 8);
+        await Task.Delay(Short * 5);
         Assert.Equal((1, 0), (Volatile.Read(ref ups), Volatile.Read(ref downs)));
 
         way.Silence();
@@ -84,7 +93,7 @@ public sealed class PingTests
         Assert.Equal("done", (await client.AskAsync("turn on the lamp", TimeSpan.FromSeconds(10))).Text);
         way.Silence();
         // As at any other drop, a question the hub may have read is left to its own timeout.
-        var asking = client.AskAsync("turn it off", TimeSpan.FromSeconds(5));
+        var asking = client.AskAsync("turn it off", TimeSpan.FromSeconds(8));
         await Eventually(() => !transport.Connected);
         Assert.False(asking.IsCompleted);
         await Assert.ThrowsAnyAsync<ThalovantException>(() => asking);
@@ -129,7 +138,7 @@ public sealed class PingTests
         var asking = client.AskAsync("turn on the lamp", TimeSpan.FromSeconds(20));
         await Task.Run(() => Assert.True(handled.Wait(TimeSpan.FromSeconds(15))));
         way.Silence();
-        await Task.Delay(Short * 6);
+        await Task.Delay(Short * 4);
         release.Set();
         await Eventually(() => !transport.Connected);
         Assert.Equal("The hub stopped answering.", transport.LastError);

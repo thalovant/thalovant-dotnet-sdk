@@ -2,9 +2,9 @@
 
 ## 0.11.14
 
-- **On .NET 9 and later, a hub that is gone without a word is noticed within about half a minute.** When a hub lost its power or a router forgot the connection, the link went on looking up for many minutes, until a question went unanswered. It now asks the hub for a sign of life after 20 seconds with nothing heard, and ends when nothing comes back within 10. `HubSession.RunAsync` then dials again.
-  - Nothing to change in your code, and no setting. The package has a `net9.0` build for it, which apps on .NET 9 and later pick up by themselves.
-  - **Not on .NET 8, and not in Unity:** their WebSocket has no such ping. Nothing changes there.
+- **In an app built for .NET 9 or later, a hub that is gone without a word is noticed within about half a minute.** When a hub lost its power or a router forgot the connection, the link went on looking up for many minutes, until a question went unanswered. It now asks the hub for a sign of life after 20 seconds with nothing heard, and ends when nothing comes back within 10. `HubSession.RunAsync` then dials again.
+  - Nothing to change in your code, and no setting. The package has a `net9.0` build for it, which an app that targets `net9.0` or later picks up by itself.
+  - **Not in an app that targets `net8.0`, even when it runs on the .NET 9 runtime, and not in Unity.** Nothing changes there: the WebSocket of .NET 8 and of Unity has no such ping.
   - A handler of yours that blocks for about 30 seconds while more messages wait can now lose a sound link. Hand long work to a task of your own. An upload that keeps a slow line busy for more than 10 seconds can lose it too: see `AUDIT.md`.
 - Tests: `tests/Thalovant.Sdk.Tests/PingTests.cs`.
 

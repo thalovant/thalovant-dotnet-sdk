@@ -1,5 +1,13 @@
 # Maintenance Report
 
+## 2026-12-26 - Python reference ebc9e9832711 recorded, no code change
+
+Why: the review of thalovant-python-sdk #139 changed its session code, so its reference moved from `526244e701c4`, which was never released, to `ebc9e9832711`. Compared with this SDK: the looks during a dial (`Moves.WhileAsync`), following a link that another call made (`DropIfHeldAsync` compares the link itself) and a failed `ReplyAsync` that leaves the link to a question are already here. So is taking a handler off an old link: `DropAsync` closes the bindings before it closes the link, and no close goes on in the background, so there is none for `CloseAsync` to cancel. One small gap found on the way is in `AUDIT.md`.
+
+Changed: `contracts/sdk-parity.json`, `AUDIT.md`. Verification: `check-sdk-parity.py --consumer thalovant-dotnet-sdk` passes; no other test was run, for no code changed.
+
+Transparency Report: AI model Claude Opus 5.6 (Claude Code). Actions: compared the two sessions, recorded the reference, wrote these notes. Oversight: task set by the owner; no line-by-line human review.
+
 ## 2026-12-26 - 0.11.13, review of the change below
 
 Why: three automated review comments on #76, all valid, and one gap found on the Go port: a sleep during a dial was lost, and this SDK has no ping that would find the dead link later.

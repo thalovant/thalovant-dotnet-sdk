@@ -15,6 +15,7 @@ namespace Thalovant.Sdk.Tests;
 /// there keeps its link. Real sockets and a real handshake; the times are
 /// shortened. .NET 9 and later: before that the runtime has no such ping.
 /// </summary>
+[Collection("Runtime deadlines")]
 public sealed class PingTests : IAsyncLifetime
 {
     private static readonly TimeSpan Short = TimeSpan.FromSeconds(1);

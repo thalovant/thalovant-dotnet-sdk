@@ -6,7 +6,7 @@ Known issues, technical debt and review decisions, each tied to the code and the
 
 `HiveMindWssTransport` now asks for a sign of life after 20 seconds of silence and ends the link when nothing comes back within 10 (`Transport.cs` `PingAfter`, `PingWait`; `PingTests.cs`). It is the runtime's own ping (`ClientWebSocketOptions.KeepAliveTimeout`), which is why the package has a `net9.0` build.
 
-.NET reports that end in three ways, and each was mishandled or would have been: a read ends as a cancellation, which `ReceiveLoopAsync` took for a disconnect; a socket given up while a handler runs just stops being open, which ended the loop without a word; and a write under way ends as a cancellation nobody asked for (`RunOwnedSendAsync`).
+.NET reports that end in several ways, and each was mishandled or would have been: a read ends as a cancellation, which `ReceiveLoopAsync` took for a disconnect; a socket given up while a handler runs just stops being open, which ended the loop without a word; and a write under way ends as a cancellation nobody asked for, or finds the socket disposed between two frames (`RunOwnedSendAsync`).
 
 Known limits:
 

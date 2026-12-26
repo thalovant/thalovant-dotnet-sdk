@@ -747,10 +747,11 @@ namespace Thalovant
                         began = true;
                         try {
                             await socket.SendAsync(new ArraySegment<byte>(frame), WebSocketMessageType.Binary, true, physicalDeadline.Token).ConfigureAwait(false);
-                        } catch (OperationCanceledException error) when (!physicalDeadline.IsCancellationRequested) {
-                            // Nobody cancelled it: the ping gave the socket up during the write.
-                            lock (_lock) { RequireSocket(socket); }
-                            throw HubSilent(error);
+                        } catch (Exception error) when (!physicalDeadline.IsCancellationRequested
+                            && (error is OperationCanceledException || error is ObjectDisposedException) && Current(socket)) {
+                            // Nobody cancelled or closed it: the link was given up
+                            // during this write, or just before it.
+                            throw new ThalovantConnectionException("The connection to the hub was lost.", error);
                         }
                         lock (_lock) { RequireSocket(socket); }
                     }
@@ -888,6 +889,11 @@ namespace Thalovant
         private void RequireSocket(WebSocket socket)
         {
             if (!ReferenceEquals(socket, _socket)) throw new OperationCanceledException("Noise connection was replaced.");
+        }
+
+        private bool Current(WebSocket socket)
+        {
+            lock (_lock) return ReferenceEquals(socket, _socket);
         }
 
         private void HandleSocketClosed(WebSocket socket, WebSocketCloseStatus? status, ThalovantConnectionException error)

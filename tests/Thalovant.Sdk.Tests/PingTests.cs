@@ -118,6 +118,21 @@ public sealed class PingTests : IAsyncLifetime
         Assert.False(transport.Connected);
     }
 
+    /// <summary>The socket can be given up between two frames too: it is disposed when the next one comes.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AWriteOnASocketThatWasGivenUpFailsAsALostConnection(bool disposed)
+    {
+        var peer = new HubPeer();
+        using var client = HubPeer.ClientFor(peer);
+        await client.ConnectAsync(TimeSpan.FromSeconds(15));
+        peer.HoldNextFrame = () => throw (disposed
+            ? new ObjectDisposedException("ClientWebSocket")
+            : new OperationCanceledException("Aborted"));
+        await Assert.ThrowsAsync<ThalovantConnectionException>(() => client.EmitAsync("test.said", new JsonObject()));
+    }
+
     /// <summary>The reader is not in the socket then, so nothing it reads can tell that the socket was given up.</summary>
     [Fact]
     public async Task ALinkThatEndsWhileAHandlerRunsIsNotTakenForALiveOne()

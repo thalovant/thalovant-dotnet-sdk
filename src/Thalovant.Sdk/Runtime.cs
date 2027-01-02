@@ -119,7 +119,8 @@ namespace Thalovant
         /// <summary>
         /// Checks the identity, the endpoint and the connection, and reports each. A
         /// hub that refuses the link is the failed <c>connect</c> check, with the
-        /// refusal as its detail. It connects and waits as <see cref="HealthcheckAsync"/> does.
+        /// refusal as its detail, and so is a plain <c>ws://</c> address this client
+        /// refuses to dial. It connects and waits as <see cref="HealthcheckAsync"/> does.
         /// </summary>
         public async Task<ThalovantDoctorReport> DoctorAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
         {
@@ -131,6 +132,7 @@ namespace Thalovant
                 checks.Add(new ThalovantDoctorCheck("connect", health.Ok, "Authenticated WSS transport state."));
             } catch (OperationCanceledException) { throw; }
               catch (ThalovantHubRefusedException refusal) { checks.Add(new ThalovantDoctorCheck("connect", false, refusal.Message)); }
+              catch (ThalovantCleartextRefusedException refusal) { checks.Add(new ThalovantDoctorCheck("connect", false, refusal.Message)); }
               catch (Exception) { checks.Add(new ThalovantDoctorCheck("connect", false, "Authenticated WSS connection failed.")); }
             return new ThalovantDoctorReport(checks);
         }

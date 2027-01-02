@@ -51,9 +51,9 @@ owner name). `gh variable set NUGET_TRUSTED_PUBLISHING_USER --body "<username>"`
    current version is already tagged but release-relevant files changed, it
    auto-bumps a patch version first, rewriting only the csproj `<Version>` and
    prepending a `CHANGELOG.md` entry.)
-4. The publish workflow builds and tests the tagged commit, packs the
-   `.nupkg` and `.snupkg`, generates a CycloneDX SBOM, attests provenance and
-   SBOM, pushes to nuget.org with `--skip-duplicate`, then polls
+4. The publish workflow generates a CycloneDX SBOM in a job of its own, then
+   builds and tests the tagged commit, packs the `.nupkg` and `.snupkg`,
+   attests provenance and SBOM, pushes to nuget.org with `--skip-duplicate`, then polls
    `https://api.nuget.org/v3-flatcontainer/thalovant.sdk/index.json` until the
    version appears. nuget.org validation and indexing usually takes a few
    minutes but can take longer; a verification timeout usually means indexing
@@ -65,6 +65,29 @@ owner name). `gh variable set NUGET_TRUSTED_PUBLISHING_USER --body "<username>"`
 
 A publish can also be run manually: **Actions → Publish NuGet Package → Run
 workflow** with the immutable `release_tag` (for example `v0.1.0`).
+
+## Locked packages
+
+CI and both release workflows restore with `dotnet restore --locked-mode`: a
+package that differs from the committed `packages.lock.json`, by version or by
+content hash, stops the run. There are three files, beside `Thalovant.Sdk.csproj`,
+`Thalovant.Sdk.Tests.csproj` and `tools/interop/Interop.csproj`.
+
+After a change to a `PackageReference`, a `ProjectReference` or a target
+framework, write them again and commit them with it:
+
+```bash
+dotnet restore Thalovant.Sdk.sln --force-evaluate
+dotnet restore tools/interop/Interop.csproj --force-evaluate
+```
+
+- A version bump does not touch them. A lock file names the SDK project, never
+  its version.
+- Do not delete one. Without the file, locked mode locks nothing and does not
+  complain, so the workflows check that it is there first.
+- Tags up to `v0.11.14` have no lock files, so today's `publish.yml` refuses them.
+- The tool that writes the SBOM (`CycloneDX` 6.2.0) is in no lock file. It runs
+  in the `sbom` job, which cannot publish.
 
 ## Idempotence
 

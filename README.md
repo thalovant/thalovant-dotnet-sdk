@@ -152,6 +152,33 @@ using var watching = session.OnStateChange(up => Console.WriteLine(up ? "connect
 var running = session.RunAsync(); // ends with CloseAsync
 ```
 
+### No `ws://` to another machine
+
+The access key is part of the hub address the SDK dials, so on a plain `ws://` link
+anyone on the path can read it. `ConnectAsync` therefore refuses `ws://` with a
+`ThalovantCleartextRefusedException`, before anything is sent, unless the host is
+`localhost`, in 127.0.0.0/8 or `::1`. No name is looked up, so another name for this
+computer is refused too. Use a `wss://` address. Only on a network you trust:
+
+```csharp
+using var client = new ThalovantClient(identity) { AllowCleartext = true };
+
+// Or for every client a session makes:
+await using var session = HubSession.ForIdentity(identity, allowCleartext: true);
+```
+
+`HubSession.RunAsync` throws this refusal at once instead of retrying it.
+
+### List the connections of an account
+
+```csharp
+var clients = await api.ListClientsAsync(hubId: "hub-id", includeSpec: false);
+```
+
+This is `GET /v1/clients`. It returns the API's JSON object as it is, as `GetClientAsync`
+does: there is no typed page. `limit` is 100 unless you say otherwise; `cursor` and
+`ownerId` are sent only when given. Do not log a list that holds each client's `spec`.
+
 ### Sign in through the browser
 
 On a machine with a browser, sign a person in through it. The SDK listens on

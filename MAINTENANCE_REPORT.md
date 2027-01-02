@@ -1,5 +1,62 @@
 # Maintenance Report
 
+## 2027-01-01 - A `ws://` link to this computer takes no proxy
+
+Why: `ws://` to this computer is allowed because the access key does not leave it. With `HTTP_PROXY` or `ALL_PROXY` set and no matching `NO_PROXY`, .NET sent that link through the proxy, key included. The Go and Python SDKs had the same fault.
+
+Caveats first: nothing was compiled or tested; the first run is CI. With `AllowCleartext`, a link to another machine still uses the proxy, which can then read the key.
+
+Changed: `Transport.cs` (`ConnectAttemptAsync` sets `Options.Proxy` to null for such a link), `Wire.cs` (`IsCleartextLoopback`, the same test as the refusal), `CleartextRefusalTests.cs`, `contracts/sdk-parity.json` (sha256 and a sentence), `CHANGELOG.md`, `AUDIT.md`, `QUICK_FACTS.md`. No public API.
+
+Verification: read, in the source of .NET 8.0.0 and 9.0.0, how `ClientWebSocket` picks its proxy. `check-sdk-parity.py --consumer thalovant-dotnet-sdk` passes; it compares hashes only. Not run: `dotnet`, a real proxy, Unity.
+
+Transparency Report: AI models Claude Fable 5.2 and Claude Opus 5.6 (Claude Code). Actions: read the runtime's source, wrote the change, the tests and these notes, at the owner's request. Oversight: reviewed through the pull request.
+
+## 2027-01-01 - Releases restore from lock files
+
+Why: a release built with whatever nuget.org served for the written versions, and checked no content hash. The SBOM tool was also installed in the job that can publish.
+
+Caveats first: none of this has run. The three `packages.lock.json` are generated on another machine with the .NET 9 SDK and are a separate commit; until they are on the branch, every build stops at the check for them. `publish.yml` runs for real only at the next release. Tags up to `v0.11.14` have no lock files, so this `publish.yml` refuses them.
+
+Changed:
+
+- `Thalovant.Sdk.csproj`, `Thalovant.Sdk.Tests.csproj`, `tools/interop/Interop.csproj`: `RestorePackagesWithLockFile`.
+- `ci.yml`, `auto-release.yml`, `publish.yml`, `tools/interop/run.sh`: a check that the lock files exist, `dotnet restore --locked-mode`, then `dotnet build --no-restore`. `dotnet test` and `dotnet pack` already had `--no-build`, which restores nothing.
+- `publish.yml`: the `publish` job sets `RestoreLockedMode`, so a restore added later is locked too. New job `sbom`, read-only, for CycloneDX 6.2.0 (the version was already exact), told not to restore by itself. `publish` downloads its artifact outside the folder it pushes from, and copies one JSON file out of it. The two artifact actions are pinned to the commits the Python SDK uses.
+- `RELEASING.md`, `QUICK_FACTS.md`, `AUDIT.md`, `SUGGESTIONS.md`.
+
+Not changed: the version, the dependencies, the permissions of every existing job. The version bump of `auto-release.yml` does not make a lock file stale: NuGet records a project reference without its version.
+
+Verification: the workflows parse as YAML, the projects as XML, and `bash -n` accepts `run.sh`. Read in the source: NuGet's lock file code (no version for a project; a missing file passes in locked mode) and CycloneDX 6.2.0 (it restores unless told not to). Not run: `dotnet`, any workflow.
+
+Transparency Report: AI models Claude Fable 5.2 and Claude Opus 5.6 (Claude Code). Actions: wrote the change and these notes, at the owner's request. Oversight: reviewed through the pull request.
+
+## 2027-01-01 - No `ws://` to another machine without `AllowCleartext`; `ListClientsAsync`
+
+Why: a security and parity review found that the SDK took `ws://` for any host while the access key is part of the address, and that the Python SDK's `list_clients` had no counterpart here.
+
+Caveats first: nothing was compiled or tested. This machine may not build, so the code and its tests are unproven until the pull request's CI runs. A `ws://` address to another machine that worked yesterday is now refused. That is the point, and it breaks such a setup until it moves to `wss://` or sets `AllowCleartext`.
+
+Changed:
+
+- `Wire.cs`: `AuthorizedEndpoint` refuses `ws://` off loopback, an overload takes `allowCleartext`, `IsLoopbackHost` (new).
+- `Transport.cs`, `Client.cs`: the property `AllowCleartext`. `Session.cs`: an overload of `HubSession.ForIdentity` that takes it.
+- `Errors.cs`: `ThalovantCleartextRefusedException`. `Session.cs` (`Retryable`) and `Question.cs` (`WorthWaitingFor`) do not retry it. `Runtime.cs`: `DoctorAsync` names it.
+- `ControlPlane.cs`: `ListClientsAsync` (`GET /v1/clients`). It returns the raw object, because the Python SDK names none of its fields.
+- `CleartextRefusalTests.cs` and `ListClientsTests.cs`, both new. `HubPeer.cs` and `NoiseTransportTests.cs`: their in-memory hub is now at `wss://test.invalid`, since `ws://` there would be refused.
+- `contracts/sdk-parity.json`: new sha256 of the changed files wherever they are evidence; the two test files and `Wire.cs` added, with a sentence each in the reasons. No reference digest added: the Python SDK's own change is recorded when it is published.
+- `CHANGELOG.md`, `README.md`, `QUICK_FACTS.md`, `FAQ.md`, `AUDIT.md`, `SUGGESTIONS.md`.
+
+Not changed: the version, the dependencies, the workflows. The lock files came in the next change, above.
+
+Verification:
+
+- Run: `sha256sum` of the evidence files, and `check-sdk-parity.py --consumer thalovant-dotnet-sdk` against the Python SDK at `c2bbc97`, which passes. It compares hashes and says nothing about whether the tests pass. The contract asks for the suites to be rerun before evidence is refreshed; that was not done here, so CI has to make up for it before merge.
+- Not run: `dotnet build`, `dotnet test`, `dotnet pack`, the Node interop check, any real hub, Unity.
+- Read, not run: the APIs used exist in `netstandard2.1`, and every other test that uses `ws://` dials 127.0.0.1.
+
+Transparency Report: AI models Claude Fable 5.2 and Claude Opus 5.6 (Claude Code). Actions: wrote the change, the tests and these notes, at the owner's request. Oversight: reviewed through the pull request.
+
 ## 2027-01-01 - The version commit is pushed by an app; main takes pull requests only
 
 Why: since 2027-01-01 every default branch of the organisation refuses a direct push (rule "pull request required", after the intruder's pushes of 2026-12-31). Auto Release pushed its version commit to `main` with the workflow token, so every release would have stopped at that push.

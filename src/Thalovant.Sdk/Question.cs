@@ -230,11 +230,12 @@ namespace Thalovant
         /// <summary>Whether a whole window was spent in vain: the link is gone, and the next question does not wait for it.</summary>
         internal bool RanOut => _ranOut;
 
-        /// <summary>Whether this is a link that may come back. A hub that refused the credentials or changed its key will say so again.</summary>
+        /// <summary>Whether this is a link that may come back. A hub that refused the credentials or changed its key will say so again, and so will a refused ws:// address.</summary>
         internal static bool WorthWaitingFor(Exception error) => error switch
         {
             ThalovantHubRefusedException => false,
             ThalovantHubKeyChangedException => false,
+            ThalovantCleartextRefusedException => false,
             ThalovantNoReplyException => false,
             ThalovantConnectionException => true,
             ThalovantNotSentCanceledException => true,

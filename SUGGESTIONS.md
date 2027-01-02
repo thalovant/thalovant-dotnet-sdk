@@ -1,5 +1,17 @@
 # Suggestions: thalovant-dotnet-sdk
 
+## Run the tests outside the job that can publish
+
+- **Problem:** the `publish` job of `publish.yml` restores and runs the test packages while it holds the right to publish and to sign. They are locked since 2027-01-01, but they have no business there. The Python SDK splits this into three jobs.
+- **Proposal:** build, test and pack in a job that can only read, and let `publish` take the packages as an artifact, as it takes the SBOM now.
+- **Impact:** medium; the publish job would then run no code but its own.
+
+## A typed page for `ListClientsAsync`
+
+- **Problem:** it returns a `JsonObject`, because the Python reference names no field of the answer. Callers pick out the list and the next cursor by hand.
+- **Proposal:** once the reference names the fields, add a typed page beside the raw call.
+- **Impact:** low; blocked on the reference.
+
 ## Notice a dead link without a move on .NET 8 and in Unity
 
 - **Problem:** before .NET 9, `ClientWebSocket` sends keep-alive frames that expect no answer, so a link that dies while the computer stays where it is (the hub loses power, a router forgets the connection) looks up for many minutes, and `HubSession.RunAsync` holds it. On .NET 9 and later the ping finds it in about 30 seconds since 0.11.14.

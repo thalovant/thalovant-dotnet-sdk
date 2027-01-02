@@ -17,7 +17,7 @@ namespace Thalovant.Sdk.Tests
     public sealed class NoiseTransportTests
     {
         private static ThalovantIdentity Identity() => ThalovantIdentity.FromJson("""
-        {"access_key":"test-access","password":"test-password","site_id":"test-site","default_master":"ws://test.invalid"}
+        {"access_key":"test-access","password":"test-password","site_id":"test-site","default_master":"wss://test.invalid"}
         """);
         [Fact] public async Task InMemoryPeerAuthenticatesEncryptedHelloAskReplyAndSameClientReconnect()
         {

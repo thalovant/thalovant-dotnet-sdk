@@ -24,8 +24,58 @@ jobs:
     with:
       source_ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag || github.sha }}
 
-  publish:
+  # The SBOM tool runs here, where nothing can be published or signed: no lock
+  # file covers it. The publish job takes one JSON file from this job.
+  sbom:
     needs: sdk-parity
+    name: Build the SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag || '' }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.RELEASE_TAG || github.sha }}
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Build CycloneDX SBOM
+        run: |
+          VERSION="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Thalovant.Sdk/Thalovant.Sdk.csproj)"
+          test -n "$VERSION"
+          test -f src/Thalovant.Sdk/packages.lock.json
+          dotnet restore src/Thalovant.Sdk/Thalovant.Sdk.csproj --locked-mode
+          dotnet tool install --global CycloneDX --version 6.2.0
+          # The tool restores by itself, unlocked, unless told not to.
+          dotnet-CycloneDX src/Thalovant.Sdk/Thalovant.Sdk.csproj \
+            --disable-package-restore \
+            --output sbom \
+            --filename thalovant-sdk.cdx.json \
+            --output-format Json \
+            --exclude-dev \
+            --set-name Thalovant.Sdk \
+            --set-version "$VERSION" \
+            --set-type Library \
+            --set-nuget-purl
+
+      - name: Keep the SBOM
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: sbom
+          path: sbom/thalovant-sdk.cdx.json
+          if-no-files-found: error
+
+  publish:
+    needs: [sdk-parity, sbom]
     name: Build and publish
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -38,6 +88,8 @@ jobs:
       attestations: write
     env:
       RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag || '' }}
+      # MSBuild reads this: a restore that any later step sets off is locked too.
+      RestoreLockedMode: 'true'
 
     steps:
       - name: Check out repository
@@ -79,28 +131,34 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Restore from the lock files
+        run: |
+          # Without its lock file a project restores as if nothing were locked, and says nothing.
+          test -f src/Thalovant.Sdk/packages.lock.json
+          test -f tests/Thalovant.Sdk.Tests/packages.lock.json
+          dotnet restore Thalovant.Sdk.sln --locked-mode
+
       - name: Build
-        run: dotnet build --configuration Release
+        run: dotnet build --configuration Release --no-restore
 
       - name: Test
         run: dotnet test --configuration Release --no-build
 
-      - name: Build package artifacts and CycloneDX SBOM
+      # Kept out of the folder that is pushed: of this artifact, only the one
+      # JSON file named below is used.
+      - name: Take the SBOM
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/sbom
+
+      - name: Build package artifacts
         id: artifacts
         env:
           PROJECT_VERSION: ${{ steps.version.outputs.version }}
         run: |
           dotnet pack src/Thalovant.Sdk/Thalovant.Sdk.csproj --configuration Release --no-build --output release-artifacts
-          dotnet tool install --global CycloneDX --version 6.2.0
-          dotnet-CycloneDX src/Thalovant.Sdk/Thalovant.Sdk.csproj \
-            --output release-artifacts \
-            --filename "thalovant-sdk-$PROJECT_VERSION.cdx.json" \
-            --output-format Json \
-            --exclude-dev \
-            --set-name Thalovant.Sdk \
-            --set-version "$PROJECT_VERSION" \
-            --set-type Library \
-            --set-nuget-purl
+          cp "$RUNNER_TEMP/sbom/thalovant-sdk.cdx.json" "release-artifacts/thalovant-sdk-$PROJECT_VERSION.cdx.json"
           echo "nupkg=$GITHUB_WORKSPACE/release-artifacts/Thalovant.Sdk.$PROJECT_VERSION.nupkg" >> "$GITHUB_OUTPUT"
           echo "snupkg=$GITHUB_WORKSPACE/release-artifacts/Thalovant.Sdk.$PROJECT_VERSION.snupkg" >> "$GITHUB_OUTPUT"
           echo "sbom=$GITHUB_WORKSPACE/release-artifacts/thalovant-sdk-$PROJECT_VERSION.cdx.json" >> "$GITHUB_OUTPUT"

@@ -33,7 +33,7 @@ internal sealed class HubPeer : WebSocket
     }
 
     internal static ThalovantIdentity Identity() => ThalovantIdentity.FromJson("""
-        {"access_key":"test-access","password":"test-password","site_id":"test-site","default_master":"ws://test.invalid"}
+        {"access_key":"test-access","password":"test-password","site_id":"test-site","default_master":"wss://test.invalid"}
         """);
 
     private static readonly byte[] ServerKey = Enumerable.Repeat((byte)42, 32).ToArray();

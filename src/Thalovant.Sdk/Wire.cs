@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -131,14 +133,51 @@ namespace Thalovant
             return Convert.ToBase64String(Encoding.UTF8.GetBytes(userAgent + ":" + accessKey));
         }
 
-        /// <summary>Appends the <c>authorization</c> query parameter to a <c>ws://</c>/<c>wss://</c> endpoint.</summary>
+        /// <summary>
+        /// Appends the <c>authorization</c> query parameter to a <c>wss://</c>
+        /// endpoint, or to a <c>ws://</c> one on this computer.
+        /// </summary>
+        /// <remarks>
+        /// The access key travels in that query, so a plain <c>ws://</c> link
+        /// shows it to anyone on the path. <c>ws://</c> is refused with
+        /// <see cref="ThalovantCleartextRefusedException"/> unless the host is
+        /// <c>localhost</c>, an address in 127.0.0.0/8 or <c>::1</c>. Use the
+        /// overload with <c>allowCleartext</c> to dial another host anyway.
+        /// </remarks>
         public static Uri AuthorizedEndpoint(string endpoint, string authorization)
+        {
+            return AuthorizedEndpoint(endpoint, authorization, allowCleartext: false);
+        }
+
+        /// <summary>
+        /// Appends the <c>authorization</c> query parameter to a <c>ws://</c> or
+        /// <c>wss://</c> endpoint.
+        /// </summary>
+        /// <param name="endpoint">The hub's WebSocket address.</param>
+        /// <param name="authorization">The credential <see cref="Authorization(string, string)"/> built.</param>
+        /// <param name="allowCleartext">
+        /// True to accept <c>ws://</c> to a host that is not this computer. The
+        /// access key then crosses the network unencrypted: only for a network
+        /// you trust. <c>wss://</c> and loopback <c>ws://</c> never need it.
+        /// </param>
+        /// <exception cref="ThalovantCleartextRefusedException">
+        /// The endpoint is <c>ws://</c>, its host is not loopback, and
+        /// <paramref name="allowCleartext"/> is false.
+        /// </exception>
+        public static Uri AuthorizedEndpoint(string endpoint, string authorization, bool allowCleartext)
         {
             if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
                 || (!string.Equals(uri.Scheme, "ws", StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(uri.Scheme, "wss", StringComparison.OrdinalIgnoreCase)))
             {
                 throw new ThalovantConnectionException("WSS endpoint must start with ws:// or wss://.");
+            }
+            if (!allowCleartext
+                && string.Equals(uri.Scheme, "ws", StringComparison.OrdinalIgnoreCase)
+                && !IsLoopbackHost(uri.Host))
+            {
+                // Only the host is named: the query may already hold a key.
+                throw new ThalovantCleartextRefusedException(uri.Host);
             }
             var query = uri.Query.StartsWith("?", StringComparison.Ordinal) ? uri.Query.Substring(1) : uri.Query;
             var kept = new List<string>();
@@ -154,6 +193,43 @@ namespace Thalovant
             var builder = new UriBuilder(uri) { Query = string.Join("&", kept) };
             return builder.Uri;
         }
+
+        /// <summary>
+        /// Whether a host is this computer: <c>localhost</c>, an IPv4 address
+        /// in 127.0.0.0/8, or <c>::1</c>. Nothing else is, neither
+        /// <c>name.localhost</c> nor an IPv4-mapped IPv6 address: a cleartext
+        /// link is allowed without a word only where no network is crossed.
+        /// </summary>
+        internal static bool IsLoopbackHost(string host)
+        {
+            var name = host.Trim();
+            if (name.Length > 2 && name[0] == '[' && name[name.Length - 1] == ']')
+            {
+                name = name.Substring(1, name.Length - 2);
+            }
+            if (string.Equals(name, "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (!IPAddress.TryParse(name, out var address) || address is null)
+            {
+                return false;
+            }
+            if (address.AddressFamily == AddressFamily.InterNetwork)
+            {
+                return address.GetAddressBytes()[0] == 127;
+            }
+            return address.Equals(IPAddress.IPv6Loopback);
+        }
+
+        /// <summary>
+        /// Whether <paramref name="url"/> is a plain <c>ws://</c> address on this
+        /// computer, by the test of <see cref="IsLoopbackHost"/>: cleartext is
+        /// allowed there because the access key does not leave the computer, so
+        /// no proxy may carry it.
+        /// </summary>
+        internal static bool IsCleartextLoopback(Uri url) =>
+            string.Equals(url.Scheme, "ws", StringComparison.OrdinalIgnoreCase) && IsLoopbackHost(url.Host);
 
         /// <summary>The <c>hello</c> frame answering a preshared-key handshake.</summary>
         public static HiveMessage HelloMessage(string siteId, string? publicKey, string sessionId)

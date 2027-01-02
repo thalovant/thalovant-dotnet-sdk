@@ -361,7 +361,25 @@ namespace Thalovant
 
         internal string Authorization => HiveWire.Authorization(UserAgent, Identity.AccessKey);
 
+        /// <summary>
+        /// Whether a plain <c>ws://</c> hub on another machine may be dialled.
+        /// False by default: the access key travels in the address, so without
+        /// TLS anyone on the path reads it, and the dial throws
+        /// <see cref="ThalovantCleartextRefusedException"/> before anything is
+        /// sent. Set it to true only on a network you trust.
+        /// </summary>
+        /// <remarks>
+        /// <c>wss://</c> is not affected, and neither is <c>ws://</c> to
+        /// <c>localhost</c>, 127.0.0.0/8 or <c>::1</c>. Read at every dial, so
+        /// set it before connecting.
+        /// </remarks>
+        public bool AllowCleartext { get; set; }
+
         /// <summary>The fully authorized WSS URL for this identity.</summary>
+        /// <exception cref="ThalovantCleartextRefusedException">
+        /// The endpoint is <c>ws://</c> to a host that is not loopback and
+        /// <see cref="AllowCleartext"/> is false.
+        /// </exception>
         public Uri EndpointUri()
         {
             var endpoint = Identity.EndpointFor(HubProtocol.Wss);
@@ -369,7 +387,7 @@ namespace Thalovant
             {
                 throw new ThalovantConnectionException("The identity does not include a WSS endpoint.");
             }
-            return HiveWire.AuthorizedEndpoint(endpoint, Authorization);
+            return HiveWire.AuthorizedEndpoint(endpoint, Authorization, AllowCleartext);
         }
 
         // -- Event registration ----------------------------------------------

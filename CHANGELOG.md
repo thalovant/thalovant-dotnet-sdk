@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.15 — Unreleased
+
+**A `ws://` link to a hub on another machine is refused unless you allow it, and `ListClientsAsync` lists the connections.** The release workflow bumps the version.
+
+What may break for you:
+
+- **A hub address that starts with `ws://` no longer connects**, unless its host is `localhost`, in 127.0.0.0/8 or `::1`. The access key is part of the address, so on `ws://` anyone on the path could read it. `ConnectAsync` throws the new `ThalovantCleartextRefusedException`, a `ThalovantConnectionException`, before anything is sent: "Refusing ws:// to <host>: the access key would travel unencrypted. Use wss://, or set AllowCleartext = true if you trust this network."
+- Use a `wss://` address. On a network you trust: `new ThalovantClient(identity) { AllowCleartext = true }`, `HubSession.ForIdentity(identity, allowCleartext: true)`, or `HiveMindWssTransport.AllowCleartext`.
+- `HubSession.RunAsync` throws this refusal at once. It does not retry it, because the next dial would be refused the same way.
+- No name is looked up: another name for this computer counts as another machine.
+- `HiveWire.AuthorizedEndpoint(endpoint, authorization)` follows the same rule; a new overload takes `allowCleartext`.
+- `wss://` is unchanged.
+
+New:
+
+- `ThalovantControlPlane.ListClientsAsync` is the Python SDK's `list_clients`: `GET /v1/clients` with `limit` (100 by default) and, when given, `hub_id`, `cursor`, `owner_id` and `include_spec=false`. It returns the API's JSON object as it is, like `GetClientAsync`. The Python SDK names no field of that answer, so there is no typed page.
+- `DoctorAsync` gives this refusal as the detail of its failed `connect` check.
+
+Tests: `CleartextRefusalTests.cs`, `ListClientsTests.cs`. They were written on a machine that may not compile: their first run is the pull request's CI.
+
 ## 0.11.14
 
 - **In an app built for .NET 9 or later, a hub that is gone without a word is noticed within about half a minute.** When a hub lost its power or a router forgot the connection, the link went on looking up for many minutes, until a question went unanswered. It now asks the hub for a sign of life after 20 seconds with nothing heard, and ends when nothing comes back within 10. `HubSession.RunAsync` then dials again.

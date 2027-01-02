@@ -890,6 +890,36 @@ namespace Thalovant
     }
 
     /// <summary>
+    /// A plain <c>ws://</c> hub address on another machine was not dialled: the
+    /// access key travels in the address, and without TLS anyone on the path
+    /// reads it. Nothing was sent.
+    /// </summary>
+    /// <remarks>
+    /// A connection error, so code that catches
+    /// <see cref="ThalovantConnectionException"/> still catches it, but one
+    /// about the address, not the network: retrying cannot change it, so
+    /// <see cref="HubSession.RunAsync"/> stops at once. Use a <c>wss://</c>
+    /// address. On a network you trust, <see cref="ThalovantClient.AllowCleartext"/>
+    /// (or <see cref="HiveMindWssTransport.AllowCleartext"/>) lets the link
+    /// through. <c>ws://</c> to <c>localhost</c>, 127.0.0.0/8 or <c>::1</c>
+    /// is never refused.
+    /// </remarks>
+    public sealed class ThalovantCleartextRefusedException : ThalovantConnectionException
+    {
+        /// <summary>The host that was not dialled. Never the key, the path or the query.</summary>
+        public string Host { get; }
+
+        /// <summary>Builds the refusal for <paramref name="host"/>; the message names the host and nothing else of the address.</summary>
+        /// <param name="host">The host of the refused address, without userinfo, port, path or query.</param>
+        public ThalovantCleartextRefusedException(string host)
+            : base($"Refusing ws:// to {host}: the access key would travel unencrypted. "
+                + "Use wss://, or set AllowCleartext = true if you trust this network.")
+        {
+            Host = host;
+        }
+    }
+
+    /// <summary>
     /// A hub has not admitted a new connection within the wait. Both a connection
     /// error and a timeout (<see cref="IThalovantTimeout"/>): the connection
     /// exists and may still be admitted, so waiting longer, or connecting later,

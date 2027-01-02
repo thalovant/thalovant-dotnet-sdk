@@ -1,5 +1,21 @@
 # Suggestions: thalovant-dotnet-sdk
 
+## Lock the packages a release restores
+
+- **Problem:** there is no `packages.lock.json`, so the release builds with whatever nuget.org serves for the written versions, and checks no content hash (`AUDIT.md`, 2027-01-01).
+- **Proposal:** in this order, because locked mode has nothing to check against before the files exist:
+  1. Set `RestorePackagesWithLockFile` to `true` in `Thalovant.Sdk.csproj`, `Thalovant.Sdk.Tests.csproj` and `tools/interop/Interop.csproj` (or once, in a `Directory.Build.props`).
+  2. Generate the files with the .NET 9 SDK, in CI or on a machine that may build: `dotnet restore Thalovant.Sdk.sln`, and `dotnet restore tools/interop/Interop.csproj`, which is not in the solution. Review and commit the three `packages.lock.json`.
+  3. Then, in `ci.yml`, `auto-release.yml` and `publish.yml`, run `dotnet restore Thalovant.Sdk.sln --locked-mode` before `dotnet build --configuration Release --no-restore`. In `tools/interop/run.sh`, do the same for the interop project.
+  4. Check that the CycloneDX step of `publish.yml` does not restore again outside locked mode, and pin that tool too.
+- **Impact:** small. A changed package stops a release instead of entering it. Every dependency update must then regenerate the files.
+
+## A typed page for `ListClientsAsync`
+
+- **Problem:** it returns a `JsonObject`, because the Python reference names no field of the answer. Callers pick out the list and the next cursor by hand.
+- **Proposal:** once the reference names the fields, add a typed page beside the raw call.
+- **Impact:** low; blocked on the reference.
+
 ## Notice a dead link without a move on .NET 8 and in Unity
 
 - **Problem:** before .NET 9, `ClientWebSocket` sends keep-alive frames that expect no answer, so a link that dies while the computer stays where it is (the hub loses power, a router forgets the connection) looks up for many minutes, and `HubSession.RunAsync` holds it. On .NET 9 and later the ping finds it in about 30 seconds since 0.11.14.

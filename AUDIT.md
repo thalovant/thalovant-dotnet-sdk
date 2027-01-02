@@ -2,6 +2,29 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2027-01-01 - Fixed: the access key went out unencrypted on `ws://`, `ListClientsAsync` was missing; open: no lock file
+
+Nothing in this entry was compiled or run: it was written on a machine that may not build. The tests named below have never run.
+
+Found, on `main` at `34abbd8`:
+
+- **The access key on a cleartext link.** `HiveWire.AuthorizedEndpoint` (`Wire.cs:135-156`) took `ws://` for any host and put the access key in the query (line 153). `HiveMindWssTransport.ConnectAttemptAsync` dialled it (`Transport.cs:478`, `513`). Anyone on the path could read the key.
+- **No `list_clients`.** The Python SDK has it (`src/thalovant/control.py:2931`). Here `ControlPlane.cs` had `GetClientAsync` (line 1722) and `DeleteClientAsync` (line 1737) only.
+- **No lock file.** There is no `packages.lock.json`, and no project sets `RestorePackagesWithLockFile`.
+
+Fixed:
+
+- `HiveWire.AuthorizedEndpoint` (`Wire.cs:167`) refuses `ws://` off loopback (`IsLoopbackHost`, line 203) before the key is added and before a socket exists. The error names the host only. `CleartextRefusalTests.cs`.
+- The refusal has its own type because it must not be retried. As a plain `ThalovantConnectionException`, `HubSession.RunAsync` would have dialled it for ever (`Session.cs`, `Retryable`) and a question would have waited for it (`Question.cs`, `WorthWaitingFor`).
+- `ThalovantControlPlane.ListClientsAsync` (`ControlPlane.cs:1748`). `ListClientsTests.cs`.
+
+Still open:
+
+- **Restores are not locked.** `publish.yml` (step Build), `auto-release.yml` (job `release`, step Build) and `ci.yml` run `dotnet build`, which resolves packages afresh. The package itself has one dependency, `System.Text.Json` 8.0.5 for `netstandard2.1`; the tests have three direct ones. Their versions are written down, but no content hash is checked and what they bring in is not recorded. The steps are in `SUGGESTIONS.md`.
+- **The SBOM tool is outside any lock file.** `publish.yml` installs `CycloneDX` 6.2.0 with `dotnet tool install --global`, in the job that can publish.
+- **`AllowCleartext` sends the key in the clear.** That is what it is for. Nothing warns at run time.
+- `HubSession.WarmAsync` and `ProbeAsync` hide this refusal, as they hide every failed dial. Nothing is sent, and the next foreground call throws it.
+
 ## 2026-12-26 - Fixed in 0.11.14 on .NET 9 and later: a hub that is gone without a word kept its link; open: .NET 8 and Unity
 
 `HiveMindWssTransport` now asks for a sign of life after 20 seconds of silence and ends the link when nothing comes back within 10 (`Transport.cs` `PingAfter`, `PingWait`; `PingTests.cs`). It is the runtime's own ping (`ClientWebSocketOptions.KeepAliveTimeout`), which is why the package has a `net9.0` build.

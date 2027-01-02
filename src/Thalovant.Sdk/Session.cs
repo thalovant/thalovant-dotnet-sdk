@@ -210,10 +210,37 @@ namespace Thalovant
             IHiveMindNoiseStore? noiseStore = null,
             string? userAgent = null)
         {
+            return ForIdentity(identity, false, policy, connectTimeout, noiseStore, userAgent);
+        }
+
+        /// <summary>
+        /// <see cref="ForIdentity(ThalovantIdentity, HubSessionPolicy?, TimeSpan?, IHiveMindNoiseStore?, string?)"/>
+        /// with the choice to dial a plain <c>ws://</c> hub on another machine.
+        /// </summary>
+        /// <param name="identity">The identity every client of the session connects with.</param>
+        /// <param name="allowCleartext">
+        /// <see cref="ThalovantClient.AllowCleartext"/> for every client the
+        /// session makes. False refuses <c>ws://</c> to a host that is not
+        /// loopback with <see cref="ThalovantCleartextRefusedException"/>,
+        /// which <see cref="RunAsync"/> throws at once; true sends the access
+        /// key unencrypted, for a network you trust.
+        /// </param>
+        /// <param name="policy">The retry ladder and probe times; null for the defaults.</param>
+        /// <param name="connectTimeout">The bound of each dial; null for the client's default.</param>
+        /// <param name="noiseStore">Where the Noise key and hub pins are kept; null for the default store.</param>
+        /// <param name="userAgent">The user agent sent to the hub; null for the SDK's own.</param>
+        public static HubSession ForIdentity(
+            ThalovantIdentity identity,
+            bool allowCleartext,
+            HubSessionPolicy? policy = null,
+            TimeSpan? connectTimeout = null,
+            IHiveMindNoiseStore? noiseStore = null,
+            string? userAgent = null)
+        {
             if (identity is null) throw new ArgumentNullException(nameof(identity));
             async Task<ThalovantClient> Connect(CancellationToken cancellationToken)
             {
-                var client = new ThalovantClient(identity, HubProtocol.Wss, userAgent, noiseStore: noiseStore);
+                var client = ClientForIdentity(identity, allowCleartext, noiseStore, userAgent);
                 try
                 {
                     await client.ConnectAsync(connectTimeout, cancellationToken).ConfigureAwait(false);
@@ -227,6 +254,10 @@ namespace Thalovant
             }
             return new HubSession(Connect, policy, warm: false);
         }
+
+        /// <summary>The client a session made by <c>ForIdentity</c> dials with, not yet connected.</summary>
+        internal static ThalovantClient ClientForIdentity(ThalovantIdentity identity, bool allowCleartext, IHiveMindNoiseStore? noiseStore, string? userAgent) =>
+            new ThalovantClient(identity, HubProtocol.Wss, userAgent, noiseStore: noiseStore) { AllowCleartext = allowCleartext };
 
         public static bool Alive(ThalovantClient? client) { if (client == null) return false; try { var phase = client.ConnectionInfo().Phase; return phase != "closed" && phase != "error"; } catch { return true; } }
         public bool Held { get { lock (_state) return _client != null; } }
@@ -425,7 +456,9 @@ namespace Thalovant
         /// changed hub key throws <see cref="ThalovantHubKeyChangedException"/> at
         /// once, since retrying cannot change it, as does a hub that refuses this
         /// client's own key (<see cref="ThalovantClientKeyRejectedException"/>). A fault that will not fix itself
-        /// -- a factory that cannot build a client -- is thrown at once too.
+        /// -- a factory that cannot build a client, or a plain <c>ws://</c>
+        /// address that is refused (<see cref="ThalovantCleartextRefusedException"/>)
+        /// -- is thrown at once too.
         /// <para>
         /// A sleep of more than 20 seconds, and another address of this computer
         /// (looked up every 2 seconds, sending nothing), count as a move: see the
@@ -524,9 +557,11 @@ namespace Thalovant
 
         /// <summary>What a kept link retries: the hub or the network, not the configuration.</summary>
         private static bool Retryable(Exception error) =>
-            error is ThalovantConnectionException || error is ThalovantTimeoutException
+            // A refused ws:// address is the configuration: the next dial is refused the same way.
+            !(error is ThalovantCleartextRefusedException)
+            && (error is ThalovantConnectionException || error is ThalovantTimeoutException
             || error is System.IO.IOException || error is System.Net.WebSockets.WebSocketException
-            || error is System.Net.Http.HttpRequestException;
+            || error is System.Net.Http.HttpRequestException);
 
         /// <summary>
         /// Waits until <paramref name="ended"/> completes, <paramref name="wait"/>

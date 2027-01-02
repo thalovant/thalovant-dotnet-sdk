@@ -52,6 +52,35 @@ namespace Thalovant
         /// <summary>The WSS transport this client owns, or null when a test supplied its own bus.</summary>
         internal HiveMindWssTransport? Transport { get; }
 
+        private bool _allowCleartext;
+
+        /// <summary>
+        /// Whether this client may dial a plain <c>ws://</c> hub on another
+        /// machine. False by default: the access key travels in the address,
+        /// so without TLS anyone on the path reads it, and
+        /// <see cref="ConnectAsync"/> throws
+        /// <see cref="ThalovantCleartextRefusedException"/> before anything is
+        /// sent. Set it to true only on a network you trust:
+        /// <c>new ThalovantClient(identity) { AllowCleartext = true }</c>.
+        /// </summary>
+        /// <remarks>
+        /// <c>wss://</c> is not affected, and neither is <c>ws://</c> to
+        /// <c>localhost</c>, 127.0.0.0/8 or <c>::1</c>. Read at every dial, so
+        /// set it before connecting.
+        /// </remarks>
+        public bool AllowCleartext
+        {
+            get => Transport?.AllowCleartext ?? _allowCleartext;
+            set
+            {
+                _allowCleartext = value;
+                if (Transport is HiveMindWssTransport transport)
+                {
+                    transport.AllowCleartext = value;
+                }
+            }
+        }
+
         private readonly IHiveMindBus _bus;
         private readonly TimeSpan _replySettle;
         private readonly TimeSpan _emptyReplyWait;

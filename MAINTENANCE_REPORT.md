@@ -1,5 +1,31 @@
 # Maintenance Report
 
+## 2027-01-01 - No `ws://` to another machine without `AllowCleartext`; `ListClientsAsync`
+
+Why: a security and parity review found that the SDK took `ws://` for any host while the access key is part of the address, and that the Python SDK's `list_clients` had no counterpart here.
+
+Caveats first: nothing was compiled or tested. This machine may not build, so the code and its tests are unproven until the pull request's CI runs. A `ws://` address to another machine that worked yesterday is now refused. That is the point, and it breaks such a setup until it moves to `wss://` or sets `AllowCleartext`.
+
+Changed:
+
+- `Wire.cs`: `AuthorizedEndpoint` refuses `ws://` off loopback, an overload takes `allowCleartext`, `IsLoopbackHost` (new).
+- `Transport.cs`, `Client.cs`: the property `AllowCleartext`. `Session.cs`: an overload of `HubSession.ForIdentity` that takes it.
+- `Errors.cs`: `ThalovantCleartextRefusedException`. `Session.cs` (`Retryable`) and `Question.cs` (`WorthWaitingFor`) do not retry it. `Runtime.cs`: `DoctorAsync` names it.
+- `ControlPlane.cs`: `ListClientsAsync` (`GET /v1/clients`). It returns the raw object, because the Python SDK names none of its fields.
+- `CleartextRefusalTests.cs` and `ListClientsTests.cs`, both new. `HubPeer.cs` and `NoiseTransportTests.cs`: their in-memory hub is now at `wss://test.invalid`, since `ws://` there would be refused.
+- `contracts/sdk-parity.json`: new sha256 of the changed files wherever they are evidence; the two test files and `Wire.cs` added, with a sentence each in the reasons. No reference digest added: the Python SDK's own change is recorded when it is published.
+- `CHANGELOG.md`, `README.md`, `QUICK_FACTS.md`, `FAQ.md`, `AUDIT.md`, `SUGGESTIONS.md`.
+
+Not changed: the version, the dependencies, the workflows. The lock file is still missing: it has to be generated where .NET may run (`SUGGESTIONS.md`).
+
+Verification:
+
+- Run: `sha256sum` of the evidence files, and `check-sdk-parity.py --consumer thalovant-dotnet-sdk` against the Python SDK at `c2bbc97`, which passes. It compares hashes and says nothing about whether the tests pass. The contract asks for the suites to be rerun before evidence is refreshed; that was not done here, so CI has to make up for it before merge.
+- Not run: `dotnet build`, `dotnet test`, `dotnet pack`, the Node interop check, any real hub, Unity.
+- Read, not run: the APIs used exist in `netstandard2.1`, and every other test that uses `ws://` dials 127.0.0.1.
+
+Transparency Report: AI models Claude Fable 5.2 and Claude Opus 5.6 (Claude Code). Actions: wrote the change, the tests and these notes, at the owner's request. Oversight: reviewed through the pull request.
+
 ## 2027-01-01 - The version commit is pushed by an app; main takes pull requests only
 
 Why: since 2027-01-01 every default branch of the organisation refuses a direct push (rule "pull request required", after the intruder's pushes of 2026-12-31). Auto Release pushed its version commit to `main` with the workflow token, so every release would have stopped at that push.

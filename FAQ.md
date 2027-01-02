@@ -12,6 +12,9 @@ On a first contact (an XX handshake) a hub that accepts the key says nothing, an
 **The connection says `ready`. Is it healthy?**
 `ConnectionInfo().Phase` and `HandshakeComplete` only say this client finished its side. `HealthcheckAsync()` waits for the hub's side: it throws the refusal if there is one, and `ThalovantHealth.Confirmed` says whether the hub holds the session. Its `timeout` bounds the connect, not that short wait; a cancellation token ends both.
 
+**Why does `ConnectAsync` say "Refusing ws:// to ..."?**
+The access key is part of the hub address. Over `ws://` it is not encrypted, so anyone between you and the hub can read it. The SDK refuses such an address with `ThalovantCleartextRefusedException`, before anything is sent, unless the host is `localhost`, in 127.0.0.0/8 or `::1`. Give the identity a `wss://` address. If the hub has none and you trust the network, set `AllowCleartext = true` on the `ThalovantClient`, or call `HubSession.ForIdentity(identity, allowCleartext: true)`. Another name for your own computer is refused too: no name is looked up. Code: `HiveWire.AuthorizedEndpoint` and `IsLoopbackHost` (`Wire.cs`); tests: `CleartextRefusalTests.cs`.
+
 **What happens to a question when the connection drops?**
 If the link was up and drops, `AskAsync` waits up to 6 seconds (less if the caller's timeout is shorter) for it to come back and sends the question then. If the link goes after any part of the question was written, the call fails and the question is not sent again: it may already have run. Ask again only if running it twice is harmless.
 

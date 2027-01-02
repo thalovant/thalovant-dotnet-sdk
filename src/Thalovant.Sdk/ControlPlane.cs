@@ -1725,6 +1725,46 @@ namespace Thalovant
         }
 
         /// <summary>
+        /// The clients (hub connections) visible to the caller.
+        /// <c>GET /v1/clients</c>, as the Python SDK's <c>list_clients</c>.
+        /// </summary>
+        /// <remarks>
+        /// The answer is returned as the API sent it, like
+        /// <see cref="GetClientAsync"/>'s: the Python reference types none of
+        /// it, so this SDK names no field of it either. Do not log a list
+        /// whole: a client's credentials are sent in its <c>spec</c> when it is
+        /// created. <paramref name="includeSpec"/> false asks the API to leave
+        /// <c>spec</c> out. A refusal throws the same
+        /// <see cref="ThalovantApiException"/> types as every other
+        /// control-plane call, and a call without an access token throws
+        /// before anything is sent.
+        /// </remarks>
+        /// <param name="hubId">Only the clients of this hub (<c>hub_id</c>); null or blank for every hub.</param>
+        /// <param name="limit">The page size (<c>limit</c>), always sent; 100 as in the reference.</param>
+        /// <param name="cursor">Where the page starts (<c>cursor</c>), as an earlier answer named it; null or blank for the first page.</param>
+        /// <param name="ownerId">Only the clients of this owner (<c>owner_id</c>); null or blank for the caller's own view.</param>
+        /// <param name="includeSpec">False sends <c>include_spec=false</c>, asking the API to leave each client's <c>spec</c> out; true sends nothing.</param>
+        /// <param name="cancellationToken">Ends the request.</param>
+        public Task<JsonObject> ListClientsAsync(
+            string? hubId = null,
+            int limit = 100,
+            string? cursor = null,
+            string? ownerId = null,
+            bool includeSpec = true,
+            CancellationToken cancellationToken = default)
+        {
+            var parameters = new List<(string, string)> { ("limit", limit.ToString(CultureInfo.InvariantCulture)) };
+            AppendParameter(parameters, "hub_id", hubId);
+            AppendParameter(parameters, "cursor", cursor);
+            AppendParameter(parameters, "owner_id", ownerId);
+            if (!includeSpec)
+            {
+                parameters.Add(("include_spec", "false"));
+            }
+            return RequestObjectAsync("GET", PathWithQuery("/v1/clients", parameters), cancellationToken: cancellationToken);
+        }
+
+        /// <summary>
         /// Deletes a client (a hub connection). <c>DELETE /v1/clients/{client_id}</c>
         /// with <c>If-Match</c>.
         /// </summary>

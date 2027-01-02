@@ -9,7 +9,7 @@ Caveats first:
 - **This breaks handlers of your own.** An `HttpMessageHandler` type without a public `bool AllowAutoRedirect` that reads false is no longer given a token, a password or a body: `ThalovantApiException` before anything is sent. Test doubles are the usual case; seven in this repository needed the property.
 - **The `netstandard2.1` build no longer connects to a hub on .NET Core 3.x, .NET 5 or .NET 6**, which were never supported. Unity and .NET 7 and later connect as before.
 - A handler is taken at its word: one that says false and follows anyway is not caught.
-- Not run: Unity, a browser (WebAssembly), Windows, macOS, a real hub, a real proxy, the `netstandard2.1` build (compiled only), `tools/interop`. The tests ran on Linux only.
+- Not run: Unity, a browser (WebAssembly), Windows, macOS, a real hub, a real proxy, `tools/interop`. The tests ran on Linux only. The `netstandard2.1` build has no test project: it was run by hand, once (below).
 
 Changed:
 
@@ -27,6 +27,7 @@ Verification, on a pod of the test cluster (Linux x64, .NET SDK 9.0.321, runtime
 - `dotnet restore Thalovant.Sdk.sln --locked-mode`, then `dotnet build --configuration Release --no-restore`: `net9.0`, `net8.0` and `netstandard2.1`, 0 warnings, 0 errors.
 - `dotnet test --configuration Release --no-build`: 1301 passed on `net8.0`, 1308 on `net9.0`, 0 failed, 0 skipped. Of these, 46 on each are `RedirectRefusalTests.cs`.
 - The same 46 with `ControlPlane.cs` and `Transport.cs` as on `main` (`a4a1ac1`): 20 fail on each target, the 15 on the hub link and 5 on handlers. The 15 API cases on `HttpClientHandler`, `SocketsHttpHandler` and the SDK's own handler pass there too: `main` already switched those off.
+- The built `netstandard2.1` assembly in a console app (not in the repository) on .NET 6.0.36, 7.0.20 and 8.0.34, two loopback listeners, 301, 302, 303, 307 and 308. The runtime's own connect contacted the address the redirect named, on all three. Through the SDK: nothing sent on .NET 6 (`ThalovantConnectionException`, "This .NET runtime (6.0.36) follows a redirect ..."); on .NET 7 and 8 the first address asked once, the named one never, and the "redirect (HTTP <code>), which is not followed" error.
 - `check-sdk-parity.py --workspace <dir> --consumer thalovant-dotnet-sdk` with the Python SDK at `cc20a98`: "acceptance records verified". Without the new digest it answers "one reference behind; re-review and record 8fffb9096b07".
 
 Read, not run: `WebSocketHandle.Managed.cs` and `RedirectHandler.cs` of .NET Core 3.1, .NET 5, 6, 7, 8.0.0 and 9.0.0, and the Mono class library of Unity 2021.3, for what each does with a 3xx: `AUDIT.md`.

@@ -1,5 +1,28 @@
 # Maintenance Report
 
+## 2027-01-01 - The build and the tests no longer run in the job that publishes
+
+Why: the job `publish` of `publish.yml` can get the NuGet key and sign attestations, and it also restored the packages, built and ran the tests. The test packages and every build target ran where a package can be published (security review after the theft of CI secrets on 2026-12-31). The lock files lowered that risk; this removes it.
+
+Caveats first: `publish.yml` cannot run without publishing, so the next release is its first run. The package is still built in the job that restores and runs the test packages; that job can no longer publish or sign. The approval for `nuget` is now asked once the tests have passed, not before they start.
+
+Changed: `.github/workflows/publish.yml`.
+
+- `build` (new; `contents: read`, no environment, no `id-token`): restore from the lock files, build, test, pack, the same commands in the same order. It hands the `.nupkg` and the `.snupkg` on as an artifact.
+- `sbom`: as it was.
+- `publish` (environment `nuget`): no checkout, no restore, no build, no test. It takes the two artifacts and checks them before it signs: the version against the tag, that the folder holds the two expected files and no other, and that each of the two names itself `Thalovant.Sdk` at that version in its one `.nuspec`, read as XML. The check matters because the NuGet key is good for more than this package. Then, as before: the SBOM fields, the two attestations, the NuGet login, `dotnet nuget push`, the wait for the index, the release assets.
+- `publish` asks nuget.org whether the version exists by itself, since it may start long after `build`. Its `gh` calls name the repository, since there is no checkout.
+- `actions/setup-dotnet` stays in `publish`, for `dotnet nuget push` alone.
+
+Not changed: what starts a release, the environment and its approval, the trusted publishing policy (same workflow file, same environment), the package, the version, `auto-release.yml`, `ci.yml`. `contracts/sdk-parity.json` records no workflow file, so no digest moved.
+
+Review finding, same day: the first version of that check searched the `.nuspec` as text, so the right words in a comment passed for another package. It now reads the XML and wants one `.nuspec`, one `id` and one `version`.
+
+Verification: `actionlint` 1.7.12 with shellcheck passes on the file. The step that checks the files was run by hand on the `.nupkg` and `.snupkg` of the 0.11.15 release, which pass, and on made-up packages (another id with the right words in a comment, two `.nuspec` files, two `id` elements, a third file in the folder, another tag), which are refused. Read: the log of the 0.11.15 release, where `dotnet pack` wrote exactly the two files. The pull request's checks (CI, SDK parity) do not run `publish.yml`. Not run: `publish.yml`, `dotnet`.
+
+Transparency Report. Actions: split the workflow, wrote these notes.
+AI: Claude Fable 5.2 (Claude Code), at the owner's request, reviewed through the pull request
+
 ## 2027-01-01 - A `ws://` link to this computer takes no proxy
 
 Why: `ws://` to this computer is allowed because the access key does not leave it. With `HTTP_PROXY` or `ALL_PROXY` set and no matching `NO_PROXY`, .NET sent that link through the proxy, key included. The Go and Python SDKs had the same fault.

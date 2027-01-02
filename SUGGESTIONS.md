@@ -1,10 +1,10 @@
 # Suggestions: thalovant-dotnet-sdk
 
-## Run the tests outside the job that can publish
+## Pack in a job that never restores the test packages
 
-- **Problem:** the `publish` job of `publish.yml` restores and runs the test packages while it holds the right to publish and to sign. They are locked since 2027-01-01, but they have no business there. The Python SDK splits this into three jobs.
-- **Proposal:** build, test and pack in a job that can only read, and let `publish` take the packages as an artifact, as it takes the SBOM now.
-- **Impact:** medium; the publish job would then run no code but its own.
+- **Problem:** since 2027-01-01 the `build` job of `publish.yml` cannot publish or sign, but it packs in the workspace where the test packages were restored and run. One of them could change the package that `publish` then signs and pushes. The Python SDK builds in a job that installs no test dependency.
+- **Proposal:** a `test` job (restore the solution, build, test) and a `build` job that restores and builds `src/Thalovant.Sdk/Thalovant.Sdk.csproj` alone, then packs. Try the project-only build in `ci.yml` first: no run has built the package that way.
+- **Impact:** low; the test packages are locked by content hash.
 
 ## A typed page for `ListClientsAsync`
 

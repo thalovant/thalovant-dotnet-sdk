@@ -210,6 +210,15 @@ namespace Thalovant
             : this(apiUrl, accessToken, userAgent, httpClient, null) { }
 
         /// <summary>Owns a client using the supplied handler with SDK-controlled redirect policy.</summary>
+        /// <remarks>
+        /// Automatic redirects are switched off on the transport the handler
+        /// ends in (through any <see cref="DelegatingHandler"/>), here and again
+        /// before each request that carries a token, a password or a body. Such
+        /// a request is refused, before anything is sent, when they cannot be
+        /// shown to be off: a handler type of your own must say so with a
+        /// public <c>bool AllowAutoRedirect</c> property that reads false (one
+        /// with a setter is set to false for you).
+        /// </remarks>
         public ThalovantControlPlane(
             HttpMessageHandler httpMessageHandler,
             string apiUrl = ThalovantDefaults.ControlApiUrl,
@@ -231,25 +240,13 @@ namespace Thalovant
             if (httpClient != null) _http = httpClient;
             else {
                 var handler = httpMessageHandler ?? new HttpClientHandler();
-                DisableAutomaticRedirects(handler);
+                // Switched off now where that is possible. Whether it worked is
+                // asked in BuildRequest, before each request that carries a
+                // credential: the chain can still change until its first request.
+                HandlerRedirects.TurnOff(handler);
                 _handler = handler;
                 _http = new HttpClient(handler);
             }
-        }
-
-        private static void DisableAutomaticRedirects(HttpMessageHandler handler)
-        {
-            if (handler is HttpClientHandler http) http.AllowAutoRedirect = false;
-#if NET8_0_OR_GREATER
-            else if (handler is SocketsHttpHandler sockets) sockets.AllowAutoRedirect = false;
-#else
-            else if (handler.GetType().FullName == "System.Net.Http.SocketsHttpHandler") {
-                var property = handler.GetType().GetProperty("AllowAutoRedirect");
-                if (property == null || !property.CanWrite) throw new ArgumentException("This handler cannot disable automatic redirects.");
-                property.SetValue(handler, false);
-            }
-#endif
-            else if (handler is DelegatingHandler delegating && delegating.InnerHandler != null) DisableAutomaticRedirects(delegating.InnerHandler);
         }
 
         private static bool HasAmbientCredentials(HttpMessageHandler? handler, Uri url)
@@ -2092,6 +2089,11 @@ namespace Thalovant
                 throw new ThalovantApiException("Credential-bearing Thalovant API requests require HTTPS except explicit loopback development endpoints.");
             if (carriesCredentials && _uncontrolledHttpClient)
                 throw new ThalovantApiException("Credential-bearing requests cannot use an injected HttpClient because redirects cannot be controlled. Supply httpMessageHandler instead.");
+            // A handler the SDK cannot ask is not trusted with a credential: a 307
+            // or 308 it followed would repeat this request at another address.
+            if (carriesCredentials && HandlerRedirects.TurnOff(_handler) is string unproven)
+                throw new ThalovantApiException("Credential-bearing requests need an HTTP handler that is known to follow no redirect, and "
+                    + unproven + ". Nothing was sent.");
             var request = new HttpRequestMessage(new HttpMethod(method), url);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);

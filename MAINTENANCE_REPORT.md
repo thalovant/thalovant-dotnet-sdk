@@ -1,5 +1,40 @@
 # Maintenance Report
 
+## 2027-01-02 - No redirect is followed on the hub link or on a handler the SDK cannot ask
+
+Why: the hub address holds the access key, and API requests carry the token or a password. A redirect that is followed repeats them at the address the answer names. Two paths could still follow one: the hub link's own `ClientWebSocket`, and an HTTP handler of a type the SDK did not know.
+
+Caveats first:
+
+- **This breaks handlers of your own.** An `HttpMessageHandler` type without a public `bool AllowAutoRedirect` that reads false is no longer given a token, a password or a body: `ThalovantApiException` before anything is sent. Test doubles are the usual case; seven in this repository needed the property.
+- **The `netstandard2.1` build no longer connects to a hub on .NET Core 3.x, .NET 5 or .NET 6**, which were never supported. Unity and .NET 7 and later connect as before.
+- A handler is taken at its word: one that says false and follows anyway is not caught.
+- Not run: Unity, a browser (WebAssembly), Windows, macOS, a real hub, a real proxy, `tools/interop`. The tests ran on Linux only. The `netstandard2.1` build has no test project: it was run by hand, once (below).
+
+Changed:
+
+- `src/Thalovant.Sdk/Redirects.cs` (new): `HandlerRedirects.TurnOff` and `WebSocketDial`.
+- `src/Thalovant.Sdk/ControlPlane.cs`: `DisableAutomaticRedirects` is gone; the constructor and `BuildRequest` call `HandlerRedirects.TurnOff`, and `BuildRequest` refuses a request with a credential when redirects cannot be shown to be off.
+- `src/Thalovant.Sdk/Transport.cs`: `ConnectAttemptAsync` connects through `WebSocketDial.ConnectAsync`; a 3xx is `ThalovantConnectionException` with the status alone.
+- Review finding, same day (CodeRabbit, pull request 83), checked and fixed: a `DelegatingHandler` with no inner handler was refused before its property was looked at, so one that answers by itself could not be made to work. It is now asked like any other transport.
+- `tests/Thalovant.Sdk.Tests/RedirectRefusalTests.cs` (new). Seven test files whose fake handler now declares `AllowAutoRedirect`: `ApiErrorModelTests.cs`, `ApiErrorVectorTests.cs`, `BrowserLoginTests.cs`, `ConnectorConnectionsTests.cs`, `Parity0142Tests.cs`, `PythonParityTests.cs`, `RequestBuildingTests.cs`.
+- `contracts/sdk-parity.json`: the sha256 of the changed files, `Redirects.cs` and `RedirectRefusalTests.cs` under `runtime` and `control`, a sentence in each, and the reference digest `8fffb9096b07` (thalovant-python-sdk #145: a redirect of a hub request is never followed).
+- `README.md` ("No redirect is followed"), `CHANGELOG.md`, `AUDIT.md` (the declined entry is updated), `FAQ.md`, `QUICK_FACTS.md`, `SUGGESTIONS.md`.
+
+Not changed: the version (the release workflow bumps it), the dependencies and the lock files, the public API (both new classes are internal), an injected `HttpClient` (still refused for requests with a credential), `contracts/conformance-results.json`.
+
+Verification, on a pod of the test cluster (Linux x64, .NET SDK 9.0.321, runtimes 8.0.34 and 9.0.23); nothing ran on GitHub Actions, which was switched off:
+
+- `dotnet restore Thalovant.Sdk.sln --locked-mode`, then `dotnet build --configuration Release --no-restore`: `net9.0`, `net8.0` and `netstandard2.1`, 0 warnings, 0 errors.
+- `dotnet test --configuration Release --no-build`, on the final tree: 1302 passed on `net8.0`, 1309 on `net9.0`, 0 failed, 0 skipped. Of these, 47 on each are `RedirectRefusalTests.cs`.
+- The 46 of the first version with `ControlPlane.cs` and `Transport.cs` as on `main` (`a4a1ac1`): 20 fail on each target, the 15 on the hub link and 5 on handlers. The 15 API cases on `HttpClientHandler`, `SocketsHttpHandler` and the SDK's own handler pass there too: `main` already switched those off.
+- The built `netstandard2.1` assembly in a console app (not in the repository) on .NET 6.0.36, 7.0.20 and 8.0.34, two loopback listeners, 301, 302, 303, 307 and 308. The runtime's own connect contacted the address the redirect named, on all three. Through the SDK: nothing sent on .NET 6 (`ThalovantConnectionException`, "This .NET runtime (6.0.36) follows a redirect ..."); on .NET 7 and 8 the first address asked once, the named one never, and the "redirect (HTTP <code>), which is not followed" error.
+- `check-sdk-parity.py --workspace <dir> --consumer thalovant-dotnet-sdk` with the Python SDK at `cc20a98`: "acceptance records verified". Without the new digest it answers "one reference behind; re-review and record 8fffb9096b07".
+
+Read, not run: `WebSocketHandle.Managed.cs` and `RedirectHandler.cs` of .NET Core 3.1, .NET 5, 6, 7, 8.0.0 and 9.0.0, and the Mono class library of Unity 2021.3, for what each does with a 3xx: `AUDIT.md`.
+
+Transparency Report. AI model: Claude Fable 5.2 (Claude Code). Actions: read the SDK and the runtimes' source, wrote the change, the tests and these notes, ran the tests on a pod of the test cluster, at the owner's request. Oversight: reviewed through the pull request.
+
 ## 2027-01-01 - The build and the tests no longer run in the job that publishes
 
 Why: the job `publish` of `publish.yml` can get the NuGet key and sign attestations, and it also restored the packages, built and ran the tests. The test packages and every build target ran where a package can be published (security review after the theft of CI secrets on 2026-12-31). The lock files lowered that risk; this removes it.

@@ -2,6 +2,42 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2027-01-02 - Fixed: a redirect could be followed on the hub link and on a handler the SDK could not ask
+
+Run on Linux only, on a pod of the test cluster (.NET SDK 9.0.321, runtimes 8.0.34 and 9.0.23): the three targets build without a warning; `dotnet test` passes, 1302 tests on `net8.0` and 1309 on `net9.0`, none failed or skipped. Not run: Unity, a browser, Windows, macOS, a real hub, GitHub Actions (switched off when this was written).
+
+Found, on `main` at `a4a1ac1`:
+
+- **The hub link followed a redirect.** `HiveMindWssTransport.ConnectAttemptAsync` called `ClientWebSocket.ConnectAsync(url, ...)` (`Transport.cs:537`), and the address holds the access key. `ClientWebSocket` has no redirect option: on .NET it sends its request through a `SocketsHttpHandler` it makes itself, with `AllowAutoRedirect` left at its default, true (`WebSocketHandle.Managed.cs`; read at the tags of .NET Core 3.1, .NET 5, 6, 7, 8.0.0 and 9.0.0). That handler follows 300, 301, 302, 303, 307 and 308 to the address in `Location`, up to 50 times, except from `wss://` to `ws://` (`RedirectHandler.cs`). The SDK then shook hands with whatever answered.
+- **A handler the SDK did not know was used as it was.** `DisableAutomaticRedirects` (`ControlPlane.cs:240-253`) knew `HttpClientHandler`, `SocketsHttpHandler` and the inside of a `DelegatingHandler`. For any other type, and for a `DelegatingHandler` with nothing under it yet, it did nothing, and the token or the password went through. This is the case the 0.11.12 review recorded as declined (below, "Declined: redirect control inside a caller's own handler").
+- It ran once, in the constructor. A handler switched back on afterwards, or an inner handler given later, kept its redirects.
+
+Fixed:
+
+- `WebSocketDial.ConnectAsync` (`Redirects.cs:171`) connects every hub link. Per build and runtime:
+
+| Build | Runtime | What happens |
+| :--- | :--- | :--- |
+| `net8.0`, `net9.0` | .NET 8 and later | `ConnectAsync(Uri, HttpMessageInvoker, CancellationToken)` with a `SocketsHttpHandler` of the SDK's, `AllowAutoRedirect = false` (`ConnectDirectAsync`, line 191) |
+| `net8.0`, `net9.0` | a browser (WebAssembly) | the browser's own socket, which fails on a redirect by itself; not run |
+| `netstandard2.1` | .NET 7 and later | the same method, found by reflection, with an `HttpClientHandler`, `AllowAutoRedirect = false` (`ConnectByReflectionAsync`, line 215) |
+| `netstandard2.1` | Unity 2021+ (Mono) | the plain connect. Unity's class library builds `WebSocketHandle.Managed.cs` without the HTTP handler (`#if !MONO`): it opens its own socket and throws on any answer that is not `HTTP/1.1 101`. Read in `Unity-Technologies/mono`, branch `unity-2021.3-mbe`; not run |
+| `netstandard2.1` | .NET Core 3.x, .NET 5, .NET 6 | refused before anything is sent: a redirect is followed there and no method takes a handler. These were never supported runtimes |
+
+- A 3xx is `ThalovantConnectionException` with `WebSocketDial.RedirectRefused` (`Transport.cs:553-558`): the status, not the `Location`, not the runtime's exception. `HubSession.RunAsync` retries it like any failed connect.
+- `HandlerRedirects.TurnOff` (`Redirects.cs:36`) replaces `DisableAutomaticRedirects`. It runs in the constructor and again in `BuildRequest` before each request that carries a credential (`ControlPlane.cs:2094`), and the request is refused when it cannot show that redirects are off: a type with no public `bool AllowAutoRedirect` (or `AutomaticRedirection`, WinHttpHandler's name), such a property that reads true and cannot be set. A `DelegatingHandler` with no inner handler is asked itself.
+- **Review finding (CodeRabbit, pull request 83): a `DelegatingHandler` that answers by itself was refused whatever it declared.** The first version stopped at a `DelegatingHandler` with no inner handler ("has no InnerHandler") before it looked at the property, so a test double built on `DelegatingHandler` could not be made to work. Such a handler is the end of the chain: it is now asked like any other transport, and refused only without the property. An inner handler given later is still followed at the next request. `ADelegatingHandlerThatAnswersByItselfIsAskedLikeAnyTransport`.
+- Tests: `RedirectRefusalTests.cs`. The listeners are on loopback ports; the https one has a certificate made in the test.
+
+Still open:
+
+- **A handler can say false and follow anyway.** `AllowAutoRedirect => false` on a type of the caller's is taken at its word. So is what a `DelegatingHandler` of the caller's does by hand with a 3xx it sees.
+- **What this breaks.** A test double or a transport of the caller's without the property now throws on requests with a credential: `CHANGELOG.md`, 0.11.16. Seven fakes in this repository's own tests needed the property.
+- **Unity is read, not run.** On Unity a redirect fails the connect with the class library's own message, not with `RedirectRefused`. `RuntimeFollowsRedirects` tells Unity from .NET by `Environment.Version` (4.x): a Mono that reported another major version would be refused, which fails closed.
+- **The `netstandard2.1` build has no test project.** Its reflection path is run by the `net8.0` and `net9.0` tests (`TheConnectForABuildThatCannotNameTheMethodFollowsNoRedirectEither`). The built `netstandard2.1` assembly was run once by hand, in a console app on .NET 6.0.36, 7.0.20 and 8.0.34 against two loopback listeners, for 301, 302, 303, 307 and 308. The runtime's own `ConnectAsync(Uri, CancellationToken)` went on to the address the redirect named on all three. The SDK sent nothing on .NET 6 (the refusal above), and on .NET 7 and 8 asked the first address once and the named one never, with the "redirect (HTTP <code>), which is not followed" error. That app is not in the repository.
+- **A proxy.** The SDK's handler takes the socket's proxy (`TakeProxy`): none for a `ws://` link to this computer, the system's otherwise. A redirect sent by a proxy to its `CONNECT` is not followed either; only the caller's proxy being asked is tested.
+- The device-login poll, the browser sign-in and every other API request already went through `BuildRequest`.
+
 ## 2027-01-01 - Fixed: the build and the tests ran in the job that publishes
 
 Not run: a publish workflow cannot be tried without publishing. The next release is the test.
@@ -216,9 +252,9 @@ Evidence, at the commit that ports the final reference (python-sdk #113 at `39e3
 - **The code is redacted as a URL or a form would spell it too** (`PercentEncode`, `WebUtility.UrlEncode`). Test: `TheCodeIsRedactedAsAUrlWouldSpellItToo`.
 - **Declined, as the cross-SDK contract: a final label like `0x1`.** CodeRabbit asked to refuse `https://example.0x1/a`, as WHATWG host parsing would. The reference's `_real_host` at `39e31d8` accepts it (only an all-decimal last label must be IPv4; even `https://0x7f/a` passes), and no vector pins it. Refusing it here would refuse a configuration every other SDK accepts. Reported to the lead.
 - **Declined, as out of reach: a caller's handler that buffers the exchange body and resends the buffer.** `SingleUseContent` refuses a second write of the body. But `HttpContent` buffers on `ReadAs*Async` without calling back, and a later send copies the buffer. A pipeline that does that has its own retry policy for POST, the case the brief leaves with the caller ("A caller's own requests session would resend it only if it mounted a retry policy that allows POST"). The SDK's own stack never buffers or resends the exchange. Reported to the lead.
-- **Declined: redirect control inside a caller's own handler.** The exchange goes through `BuildRequest`, as every credential-bearing request does.
+- **Was declined, changed on 2027-01-02: redirect control inside a caller's own handler.** The exchange goes through `BuildRequest`, as every credential-bearing request does.
   - Automatic redirects are switched off on every handler the SDK can reach, a 3xx is an error, and an injected `HttpClient` is refused.
-  - A terminal `HttpMessageHandler` of the caller's own is the caller's transport, and `HttpClient` has no per-request redirect switch.
+  - The reasoning then: a terminal `HttpMessageHandler` of the caller's own is the caller's transport, and `HttpClient` has no per-request redirect switch. Both are still true, so the SDK cannot switch such a handler's redirects off. It now refuses to give it a credential unless the handler says it follows none (entry of 2027-01-02 at the top). What a handler does against its own word stays the caller's.
 
 ### Open
 

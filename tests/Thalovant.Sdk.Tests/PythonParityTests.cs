@@ -9,6 +9,8 @@ namespace Thalovant.Sdk.Tests {
     public class PythonParityTests {
         private static JsonObject Obj(string value) => JsonNode.Parse(value)!.AsObject();
         private sealed class SnapshotHandler : System.Net.Http.HttpMessageHandler {
+            /// <summary>It opens no connection, so it follows no redirect; the SDK asks a handler it does not know.</summary>
+            public bool AllowAutoRedirect { get; set; }
             internal readonly JsonObject Config = Obj("{\"nested\":{\"value\":\"original\"}}");
             internal readonly JsonObject Personas = Obj("{\"default\":{\"name\":\"original\"}}");
             internal int Writes;

@@ -222,6 +222,15 @@ namespace Thalovant
             return address.Equals(IPAddress.IPv6Loopback);
         }
 
+        /// <summary>
+        /// Whether <paramref name="url"/> is a plain <c>ws://</c> address on this
+        /// computer, by the test of <see cref="IsLoopbackHost"/>: cleartext is
+        /// allowed there because the access key does not leave the computer, so
+        /// no proxy may carry it.
+        /// </summary>
+        internal static bool IsCleartextLoopback(Uri url) =>
+            string.Equals(url.Scheme, "ws", StringComparison.OrdinalIgnoreCase) && IsLoopbackHost(url.Host);
+
         /// <summary>The <c>hello</c> frame answering a preshared-key handshake.</summary>
         public static HiveMessage HelloMessage(string siteId, string? publicKey, string sessionId)
         {

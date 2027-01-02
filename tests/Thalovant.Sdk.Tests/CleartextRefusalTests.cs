@@ -1,4 +1,11 @@
 using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -10,8 +17,9 @@ namespace Thalovant.Sdk.Tests;
 /// link is dialled only to this computer (<c>localhost</c>, 127.0.0.0/8,
 /// <c>::1</c>) unless the caller sets <c>AllowCleartext</c>. The refusal comes
 /// before any socket is made, names the host and nothing else of the address,
-/// and is not retried. <c>wss://</c> is as it was. No test here dials a
-/// network: every hub is in memory.
+/// and is not retried. <c>wss://</c> is as it was. An allowed link to this
+/// computer takes no proxy, which would read the key. No test here leaves this
+/// computer: every hub is in memory or on a loopback port, and so is the proxy.
 /// </summary>
 [Collection("Runtime deadlines")]
 public sealed class CleartextRefusalTests
@@ -243,5 +251,121 @@ public sealed class CleartextRefusalTests
     {
         Assert.False(QuestionWait.WorthWaitingFor(new ThalovantCleartextRefusedException("hub.example.test")));
         Assert.True(QuestionWait.WorthWaitingFor(new ThalovantConnectionException("dropped")));
+    }
+
+    [Theory]
+    [InlineData("ws://localhost:8181/ws", true)]
+    [InlineData("WS://LOCALHOST", true)]
+    [InlineData("ws://127.8.9.10:1", true)]
+    [InlineData("ws://[::1]:8181", true)]
+    [InlineData("wss://localhost:8181", false)]
+    [InlineData("wss://127.0.0.1", false)]
+    [InlineData("ws://hub.example.test", false)]
+    [InlineData("ws://localhost.example.test", false)]
+    [InlineData("ws://[::ffff:127.0.0.1]", false)]
+    public void OnlyPlainWsToThisComputerGoesWithoutAProxy(string url, bool direct)
+    {
+        Assert.Equal(direct, HiveWire.IsCleartextLoopback(new Uri(url)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACleartextLinkToThisComputerAsksNoProxy(bool allowCleartext)
+    {
+        using var hub = new LoopbackHub();
+        using var proxy = new RefusingProxy();
+        using var transport = new HiveMindWssTransport(hub.Identity(), new HubPeer.Store(), () => Through(proxy)) { AllowCleartext = allowCleartext };
+        await transport.ConnectAsync(TimeSpan.FromSeconds(15));
+        Assert.True(transport.Connected && transport.HandshakeComplete);
+        Assert.Equal(0, proxy.Asked);
+        Assert.Empty(proxy.Requests);
+    }
+
+    [Fact]
+    public async Task TheDefaultProxyIsTakenOffACleartextLinkToThisComputer()
+    {
+        using var hub = new LoopbackHub();
+        ClientWebSocket? socket = null;
+        using var transport = new HiveMindWssTransport(hub.Identity(), new HubPeer.Store(), () => socket = new ClientWebSocket());
+        // A new socket stands for "the default proxy" with a proxy of its own, and none with null.
+        using (var untouched = new ClientWebSocket()) Assert.NotNull(untouched.Options.Proxy);
+        await transport.ConnectAsync(TimeSpan.FromSeconds(15));
+        Assert.Null(socket!.Options.Proxy);
+    }
+
+    [Theory]
+    [InlineData("wss://hub.example.test", false, "CONNECT hub.example.test:443 ")]
+    [InlineData("wss://127.0.0.1:5678", false, "CONNECT 127.0.0.1:5678 ")]
+    [InlineData("ws://hub.example.test:8181", true, "CONNECT hub.example.test:8181 ")]
+    public async Task EveryOtherLinkKeepsItsProxy(string master, bool allowCleartext, string request)
+    {
+        using var proxy = new RefusingProxy();
+        using var transport = new HiveMindWssTransport(Identity(master), new HubPeer.Store(), () => Through(proxy)) { AllowCleartext = allowCleartext };
+        await Assert.ThrowsAnyAsync<ThalovantConnectionException>(() => transport.ConnectAsync(TimeSpan.FromSeconds(15)));
+        Assert.True(proxy.Asked > 0);
+        Assert.StartsWith(request, proxy.Requests.First(), StringComparison.Ordinal);
+    }
+
+    private static ClientWebSocket Through(IWebProxy proxy)
+    {
+        var socket = new ClientWebSocket();
+        socket.Options.Proxy = proxy;
+        return socket;
+    }
+
+    /// <summary>A proxy on a loopback port that bypasses nothing, notes the first line of each request and refuses it.</summary>
+    private sealed class RefusingProxy : IWebProxy, IDisposable
+    {
+        private readonly TcpListener _listener = new TcpListener(IPAddress.Loopback, 0);
+        private readonly Uri _address;
+        private int _asked;
+
+        internal RefusingProxy()
+        {
+            _listener.Start();
+            _address = new Uri($"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}");
+            _ = Task.Run(AcceptAsync);
+        }
+
+        internal int Asked => Volatile.Read(ref _asked);
+
+        internal ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
+
+        public ICredentials? Credentials { get; set; }
+
+        public Uri? GetProxy(Uri destination)
+        {
+            Interlocked.Increment(ref _asked);
+            return _address;
+        }
+
+        public bool IsBypassed(Uri host)
+        {
+            Interlocked.Increment(ref _asked);
+            return false;
+        }
+
+        public void Dispose() => _listener.Stop();
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    using var client = await _listener.AcceptTcpClientAsync();
+                    var stream = client.GetStream();
+                    using var reader = new StreamReader(stream, Encoding.ASCII);
+                    Requests.Enqueue(await reader.ReadLineAsync() ?? "");
+                    while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+                }
+            }
+            catch (Exception)
+            {
+                // The test is over.
+            }
+        }
     }
 }

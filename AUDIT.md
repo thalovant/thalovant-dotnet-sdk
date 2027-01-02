@@ -17,6 +17,7 @@ Fixed:
 - `HiveWire.AuthorizedEndpoint` (`Wire.cs:167`) refuses `ws://` off loopback (`IsLoopbackHost`, line 203) before the key is added and before a socket exists. The error names the host only. `CleartextRefusalTests.cs`.
 - The refusal has its own type because it must not be retried. As a plain `ThalovantConnectionException`, `HubSession.RunAsync` would have dialled it for ever (`Session.cs`, `Retryable`) and a question would have waited for it (`Question.cs`, `WorthWaitingFor`).
 - `ThalovantControlPlane.ListClientsAsync` (`ControlPlane.cs:1748`). `ListClientsTests.cs`.
+- **A proxy could read the key of an allowed `ws://` link to this computer.** `ClientWebSocket` takes the default proxy, and .NET's `HttpEnvironmentProxy` skips only what `NO_PROXY` names, not loopback (read in the source of .NET 8.0.0 and 9.0.0). `HiveMindWssTransport.ConnectAttemptAsync` now sets no proxy for such a link (`HiveWire.IsCleartextLoopback`); `CleartextRefusalTests.ACleartextLinkToThisComputerAsksNoProxy`.
 - Each project has a `packages.lock.json`, and `ci.yml`, `auto-release.yml`, `publish.yml` and `tools/interop/run.sh` restore from it with `--locked-mode`, then build with `--no-restore`. They check that the file exists first, because locked mode accepts a missing one in silence.
 - The SBOM tool was installed in the job that can publish, and restored the project by itself, unlocked. It now runs in the `sbom` job, which can only read, with `--disable-package-restore`.
 
@@ -24,7 +25,7 @@ Still open:
 
 - **The `publish` job still restores and runs the test packages** while it can publish (`publish.yml`). They are locked now; see `SUGGESTIONS.md`.
 - **No hash is checked for the SBOM tool**, `CycloneDX` 6.2.0. Its version is fixed and its job can only read, so the worst it can do is write a wrong SBOM, which the `publish` job would then sign.
-- **`AllowCleartext` sends the key in the clear.** That is what it is for. Nothing warns at run time.
+- **`AllowCleartext` sends the key in the clear**, to the proxy too when there is one. That is what it is for. Nothing warns at run time.
 - `HubSession.WarmAsync` and `ProbeAsync` hide this refusal, as they hide every failed dial. Nothing is sent, and the next foreground call throws it.
 
 ## 2026-12-26 - Fixed in 0.11.14 on .NET 9 and later: a hub that is gone without a word kept its link; open: .NET 8 and Unity

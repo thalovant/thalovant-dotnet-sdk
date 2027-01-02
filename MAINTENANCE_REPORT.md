@@ -1,5 +1,17 @@
 # Maintenance Report
 
+## 2027-01-01 - A `ws://` link to this computer takes no proxy
+
+Why: `ws://` to this computer is allowed because the access key does not leave it. With `HTTP_PROXY` or `ALL_PROXY` set and no matching `NO_PROXY`, .NET sent that link through the proxy, key included. The Go and Python SDKs had the same fault.
+
+Caveats first: nothing was compiled or tested; the first run is CI. With `AllowCleartext`, a link to another machine still uses the proxy, which can then read the key.
+
+Changed: `Transport.cs` (`ConnectAttemptAsync` sets `Options.Proxy` to null for such a link), `Wire.cs` (`IsCleartextLoopback`, the same test as the refusal), `CleartextRefusalTests.cs`, `contracts/sdk-parity.json` (sha256 and a sentence), `CHANGELOG.md`, `AUDIT.md`, `QUICK_FACTS.md`. No public API.
+
+Verification: read, in the source of .NET 8.0.0 and 9.0.0, how `ClientWebSocket` picks its proxy. `check-sdk-parity.py --consumer thalovant-dotnet-sdk` passes; it compares hashes only. Not run: `dotnet`, a real proxy, Unity.
+
+Transparency Report: AI models Claude Fable 5.2 and Claude Opus 5.6 (Claude Code). Actions: read the runtime's source, wrote the change, the tests and these notes, at the owner's request. Oversight: reviewed through the pull request.
+
 ## 2027-01-01 - Releases restore from lock files
 
 Why: a release built with whatever nuget.org served for the written versions, and checked no content hash. The SBOM tool was also installed in the job that can publish.

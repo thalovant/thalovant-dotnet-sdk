@@ -528,6 +528,12 @@ namespace Thalovant
                         clientSocket.Options.KeepAliveInterval = PingAfter;
                         clientSocket.Options.KeepAliveTimeout = PingWait;
 #endif
+                        if (HiveWire.IsCleartextLoopback(url))
+                        {
+                            // A proxy would read the access key. .NET does not skip the one that
+                            // HTTP_PROXY names, nor HttpClient.DefaultProxy, for a loopback host.
+                            clientSocket.Options.Proxy = null;
+                        }
                         await clientSocket.ConnectAsync(url, connectTimeout.Token).ConfigureAwait(false);
                     }
                 }

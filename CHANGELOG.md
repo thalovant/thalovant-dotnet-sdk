@@ -12,6 +12,7 @@ What may break for you:
 - No name is looked up: another name for this computer counts as another machine.
 - `HiveWire.AuthorizedEndpoint(endpoint, authorization)` follows the same rule; a new overload takes `allowCleartext`.
 - `wss://` is unchanged.
+- **A `ws://` link to this computer no longer goes through a proxy.** With `HTTP_PROXY` or `ALL_PROXY` set and this computer not in `NO_PROXY`, .NET sent it through the proxy, which could read the access key. Every other link uses the proxy as before.
 
 New:
 

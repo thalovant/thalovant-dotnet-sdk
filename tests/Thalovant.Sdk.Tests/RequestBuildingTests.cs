@@ -17,6 +17,8 @@ namespace Thalovant.Sdk.Tests
     /// </summary>
     internal sealed class StubHttpMessageHandler : HttpMessageHandler
     {
+        /// <summary>It opens no connection, so it follows no redirect; the SDK asks a handler it does not know.</summary>
+        public bool AllowAutoRedirect { get; set; }
         internal sealed class RecordedRequest
         {
             internal string Method { get; }

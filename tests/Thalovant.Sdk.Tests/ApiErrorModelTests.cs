@@ -18,6 +18,8 @@ namespace Thalovant.Sdk.Tests;
 public sealed class ApiErrorModelTests {
     /// <summary>Answers every request with one response and keeps the path it was asked.</summary>
     private sealed class Answering : HttpMessageHandler {
+        /// <summary>It opens no connection, so it follows no redirect; the SDK asks a handler it does not know.</summary>
+        public bool AllowAutoRedirect { get; set; }
         private readonly int _status;
         private readonly string _body;
         private readonly string? _retryAfter;

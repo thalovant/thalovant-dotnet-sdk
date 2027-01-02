@@ -534,7 +534,8 @@ namespace Thalovant
                             // HTTP_PROXY names, nor HttpClient.DefaultProxy, for a loopback host.
                             clientSocket.Options.Proxy = null;
                         }
-                        await clientSocket.ConnectAsync(url, connectTimeout.Token).ConfigureAwait(false);
+                        // Not clientSocket.ConnectAsync(url, ...): that follows a redirect.
+                        await WebSocketDial.ConnectAsync(clientSocket, url, connectTimeout.Token).ConfigureAwait(false);
                     }
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && !receiveToken.IsCancellationRequested)
@@ -548,6 +549,12 @@ namespace Thalovant
                     {
                         throw new ThalovantHubRefusedException(
                             $"The hub refused this connection's credentials (HTTP {status}).");
+                    }
+                    if (status is >= 300 and <= 399)
+                    {
+                        // Neither the answer's Location nor the runtime's exception
+                        // goes into the error: either can repeat the access key.
+                        throw new ThalovantConnectionException(WebSocketDial.RedirectRefused(status.Value));
                     }
                     throw new ThalovantConnectionException($"HiveMind WSS connect failed: {exception.Message}", exception);
                 }

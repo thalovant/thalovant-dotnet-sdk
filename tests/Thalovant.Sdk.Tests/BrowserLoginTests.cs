@@ -586,6 +586,8 @@ public sealed class BrowserLoginTests
     /// <summary>A transport the test scripts: the configuration, then whatever <paramref name="exchange"/> does.</summary>
     private sealed class ScriptedHandler : System.Net.Http.HttpMessageHandler
     {
+        /// <summary>It opens no connection, so it follows no redirect; the SDK asks a handler it does not know.</summary>
+        public bool AllowAutoRedirect { get; set; }
         private readonly Func<System.Net.Http.HttpRequestMessage, Task<System.Net.Http.HttpResponseMessage>> _exchange;
 
         internal ScriptedHandler(Func<System.Net.Http.HttpRequestMessage, Task<System.Net.Http.HttpResponseMessage>> exchange) => _exchange = exchange;

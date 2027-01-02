@@ -74,6 +74,8 @@ public sealed class Parity0142Tests {
     // 4. An unreachable API keeps no transport cause.
 
     private sealed class Failing : HttpMessageHandler {
+        /// <summary>It opens no connection, so it follows no redirect; the SDK asks a handler it does not know.</summary>
+        public bool AllowAutoRedirect { get; set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             throw new HttpRequestException("connection refused", new InvalidOperationException("the request, and Zoé Bérubé's announcement"));
     }

@@ -1,5 +1,17 @@
 # Suggestions: thalovant-dotnet-sdk
 
+## A handler for tests that says it follows no redirect
+
+- **Problem:** since 2027-01-02 a handler type of the caller's must declare `public bool AllowAutoRedirect => false` before it is given a credential. Every test double needs that line, and nothing in the package says so at compile time.
+- **Proposal:** a small public base class, for example `ThalovantTestHandler : HttpMessageHandler`, that declares the property and takes a `Func<HttpRequestMessage, HttpResponseMessage>`; or an interface the SDK looks for before it reflects.
+- **Impact:** low; a convenience for people who test against the SDK.
+
+## The `netstandard2.1` build on .NET 6 and earlier
+
+- **Problem:** that build refuses to connect to a hub on .NET Core 3.x, .NET 5 and .NET 6, because their WebSocket follows a redirect and cannot be told not to. Those runtimes are out of support and were never supported here, but an app on one of them stops connecting with the next release.
+- **Proposal:** if anyone reports it, send the upgrade request by hand over a `SslStream` for those runtimes, as Unity's class library does, instead of an opt-out that would bring the redirect back.
+- **Impact:** unknown; no user on these runtimes is known.
+
 ## Pack in a job that never restores the test packages
 
 - **Problem:** since 2027-01-01 the `build` job of `publish.yml` cannot publish or sign, but it packs in the workspace where the test packages were restored and run. One of them could change the package that `publish` then signs and pushes. The Python SDK builds in a job that installs no test dependency.

@@ -169,6 +169,33 @@ await using var session = HubSession.ForIdentity(identity, allowCleartext: true)
 
 `HubSession.RunAsync` throws this refusal at once instead of retrying it.
 
+### No redirect is followed
+
+The hub address holds the access key, and API requests carry your token or a password.
+A redirect would take them to whatever address the answer names, so none is followed:
+
+- **The hub link.** A 3xx answer to the WebSocket request fails `ConnectAsync` with a
+  `ThalovantConnectionException` ("... answered the WebSocket request with a redirect
+  (HTTP 307), which is not followed. Use the hub's own address."). On .NET 8 and later
+  the SDK gives the socket a handler with redirects off; Unity's socket follows none.
+  The `netstandard2.1` build refuses to connect on .NET Core 3.x, .NET 5 and .NET 6,
+  whose socket follows a redirect and cannot be told not to: run on .NET 8 or later.
+- **The API.** A 3xx is a `ThalovantApiException` with that status. On a handler you
+  pass in, the SDK switches automatic redirects off, through any `DelegatingHandler`.
+  A handler type of your own, a test double included, must say that it follows none
+  with a public `bool AllowAutoRedirect` property that reads false (one with a setter is
+  set to false for you). Without it, a request that carries a token, a password or a
+  body throws before anything is sent:
+
+```csharp
+sealed class MyTransport : HttpMessageHandler
+{
+    public bool AllowAutoRedirect => false; // only if it really follows none
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => /* ... */;
+}
+```
+
 ### List the connections of an account
 
 ```csharp
@@ -216,7 +243,7 @@ await api.RevokeApiTokenAsync(); // signs out, as after a device login
 | Chooser (`LoginMethod.Auto`) | the browser when this machine can show one and `GET /v1/auth/native/config` answers; never when `CI`, `SSH_CONNECTION` or `SSH_TTY` has a non-empty value (`CI=false` counts, an empty one does not); Windows and macOS yes; anywhere else (Linux, the BSDs, Android, iOS) only with `DISPLAY` or `WAYLAND_DISPLAY`, which a phone does not set. Otherwise `LoginWithBrowserAsync` (a device login), the device name as its `client_name` |
 | Fallback | in `LoginMethod.Auto` only: a 404 (an API without browser sign-in), any other failure, an unusable answer or a cleartext API URL means a device login, before anything is opened. `BrowserLoginAsync` and `LoginMethod.Browser` throw them instead. Once the browser is opened, its outcome stands |
 | The URL | printed as well (`Opening your browser to sign in to Thalovant. If it does not open, visit:` and the URL), unless `Prompt` is given: it receives the URL in place of the print, so showing it is then up to the callback. The browser opens on a background thread (`ShellExecute`, `open` or `xdg-open`), and `Opener` replaces it |
-| Result | the `DeviceLoginResult` a device login returns; the token is kept on `AccessToken` and `TokenId`, and `ai_disclosure` stays in `Raw`. The exchange is sent once. No URL the SDK sends to leaves the API's origin, and redirects are errors, not followed; a terminal `HttpMessageHandler` of your own that follows redirects itself is outside that |
+| Result | the `DeviceLoginResult` a device login returns; the token is kept on `AccessToken` and `TokenId`, and `ai_disclosure` stays in `Raw`. The exchange is sent once. No URL the SDK sends to leaves the API's origin, and redirects are errors, not followed; a handler of your own that cannot show it follows none is refused (see "No redirect is followed") |
 | Configuration | unusable (a device login in `Auto`, an error otherwise) when the dashboard address is not https (or loopback http), has no real host as written (an IPv6 literal in brackets, a dotted-quad IPv4 address or ASCII DNS labels, `xn--` for an international name), or names port 0; or when the token endpoint is not a plain path on the API (a `:` or a broken `%` escape included) |
 | The tab | waits as long as the sign-in takes, then says `Signed in to Thalovant. You can close this tab.` or `Sign-in was not completed.` |
 | Denied, timed out | `ThalovantDeviceAccessDeniedException`, `ThalovantDeviceCodeExpiredException` (300 s by default), with no status |

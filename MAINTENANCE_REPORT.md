@@ -1,5 +1,24 @@
 # Maintenance Report
 
+## 2027-01-01 - Releases restore from lock files
+
+Why: a release built with whatever nuget.org served for the written versions, and checked no content hash. The SBOM tool was also installed in the job that can publish.
+
+Caveats first: none of this has run. The three `packages.lock.json` are generated on another machine with the .NET 9 SDK and are a separate commit; until they are on the branch, every build stops at the check for them. `publish.yml` runs for real only at the next release. Tags up to `v0.11.14` have no lock files, so this `publish.yml` refuses them.
+
+Changed:
+
+- `Thalovant.Sdk.csproj`, `Thalovant.Sdk.Tests.csproj`, `tools/interop/Interop.csproj`: `RestorePackagesWithLockFile`.
+- `ci.yml`, `auto-release.yml`, `publish.yml`, `tools/interop/run.sh`: a check that the lock files exist, `dotnet restore --locked-mode`, then `dotnet build --no-restore`. `dotnet test` and `dotnet pack` already had `--no-build`, which restores nothing.
+- `publish.yml`: the `publish` job sets `RestoreLockedMode`, so a restore added later is locked too. New job `sbom`, read-only, for CycloneDX 6.2.0 (the version was already exact), told not to restore by itself. `publish` downloads its artifact outside the folder it pushes from, and copies one JSON file out of it. The two artifact actions are pinned to the commits the Python SDK uses.
+- `RELEASING.md`, `QUICK_FACTS.md`, `AUDIT.md`, `SUGGESTIONS.md`.
+
+Not changed: the version, the dependencies, the permissions of every existing job. The version bump of `auto-release.yml` does not make a lock file stale: NuGet records a project reference without its version.
+
+Verification: the workflows parse as YAML, the projects as XML, and `bash -n` accepts `run.sh`. Read in the source: NuGet's lock file code (no version for a project; a missing file passes in locked mode) and CycloneDX 6.2.0 (it restores unless told not to). Not run: `dotnet`, any workflow.
+
+Transparency Report: AI models Claude Fable 5.2 and Claude Opus 5.6 (Claude Code). Actions: wrote the change and these notes, at the owner's request. Oversight: reviewed through the pull request.
+
 ## 2027-01-01 - No `ws://` to another machine without `AllowCleartext`; `ListClientsAsync`
 
 Why: a security and parity review found that the SDK took `ws://` for any host while the access key is part of the address, and that the Python SDK's `list_clients` had no counterpart here.
@@ -16,7 +35,7 @@ Changed:
 - `contracts/sdk-parity.json`: new sha256 of the changed files wherever they are evidence; the two test files and `Wire.cs` added, with a sentence each in the reasons. No reference digest added: the Python SDK's own change is recorded when it is published.
 - `CHANGELOG.md`, `README.md`, `QUICK_FACTS.md`, `FAQ.md`, `AUDIT.md`, `SUGGESTIONS.md`.
 
-Not changed: the version, the dependencies, the workflows. The lock file is still missing: it has to be generated where .NET may run (`SUGGESTIONS.md`).
+Not changed: the version, the dependencies, the workflows. The lock files came in the next change, above.
 
 Verification:
 

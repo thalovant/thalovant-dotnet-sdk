@@ -214,9 +214,17 @@ jobs:
         with:
           dotnet-version: "9.0.x"
 
+      - name: Restore from the lock files
+        if: needs.plan.outputs.release_needed == 'true'
+        run: |
+          # Without its lock file a project restores as if nothing were locked, and says nothing.
+          test -f src/Thalovant.Sdk/packages.lock.json
+          test -f tests/Thalovant.Sdk.Tests/packages.lock.json
+          dotnet restore Thalovant.Sdk.sln --locked-mode
+
       - name: Build
         if: needs.plan.outputs.release_needed == 'true'
-        run: dotnet build --configuration Release
+        run: dotnet build --configuration Release --no-restore
 
       - name: Run tests
         if: needs.plan.outputs.release_needed == 'true'

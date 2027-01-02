@@ -2,7 +2,7 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
-## 2027-01-01 - Fixed: the access key went out unencrypted on `ws://`, `ListClientsAsync` was missing; open: no lock file
+## 2027-01-01 - Fixed: the access key went out unencrypted on `ws://`, `ListClientsAsync` was missing, restores were not locked
 
 Nothing in this entry was compiled or run: it was written on a machine that may not build. The tests named below have never run.
 
@@ -17,11 +17,13 @@ Fixed:
 - `HiveWire.AuthorizedEndpoint` (`Wire.cs:167`) refuses `ws://` off loopback (`IsLoopbackHost`, line 203) before the key is added and before a socket exists. The error names the host only. `CleartextRefusalTests.cs`.
 - The refusal has its own type because it must not be retried. As a plain `ThalovantConnectionException`, `HubSession.RunAsync` would have dialled it for ever (`Session.cs`, `Retryable`) and a question would have waited for it (`Question.cs`, `WorthWaitingFor`).
 - `ThalovantControlPlane.ListClientsAsync` (`ControlPlane.cs:1748`). `ListClientsTests.cs`.
+- Each project has a `packages.lock.json`, and `ci.yml`, `auto-release.yml`, `publish.yml` and `tools/interop/run.sh` restore from it with `--locked-mode`, then build with `--no-restore`. They check that the file exists first, because locked mode accepts a missing one in silence.
+- The SBOM tool was installed in the job that can publish, and restored the project by itself, unlocked. It now runs in the `sbom` job, which can only read, with `--disable-package-restore`.
 
 Still open:
 
-- **Restores are not locked.** `publish.yml` (step Build), `auto-release.yml` (job `release`, step Build) and `ci.yml` run `dotnet build`, which resolves packages afresh. The package itself has one dependency, `System.Text.Json` 8.0.5 for `netstandard2.1`; the tests have three direct ones. Their versions are written down, but no content hash is checked and what they bring in is not recorded. The steps are in `SUGGESTIONS.md`.
-- **The SBOM tool is outside any lock file.** `publish.yml` installs `CycloneDX` 6.2.0 with `dotnet tool install --global`, in the job that can publish.
+- **The `publish` job still restores and runs the test packages** while it can publish (`publish.yml`). They are locked now; see `SUGGESTIONS.md`.
+- **No hash is checked for the SBOM tool**, `CycloneDX` 6.2.0. Its version is fixed and its job can only read, so the worst it can do is write a wrong SBOM, which the `publish` job would then sign.
 - **`AllowCleartext` sends the key in the clear.** That is what it is for. Nothing warns at run time.
 - `HubSession.WarmAsync` and `ProbeAsync` hide this refusal, as they hide every failed dial. Nothing is sent, and the next foreground call throws it.
 

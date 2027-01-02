@@ -29,7 +29,12 @@ jobs:
             8.0.x
             9.0.x
       - run: dotnet --info
-      - run: dotnet build --configuration Release
+      # Without its lock file a project restores as if nothing were locked, and says nothing.
+      - name: Lock files are present
+        shell: bash
+        run: test -f src/Thalovant.Sdk/packages.lock.json && test -f tests/Thalovant.Sdk.Tests/packages.lock.json
+      - run: dotnet restore Thalovant.Sdk.sln --locked-mode
+      - run: dotnet build --configuration Release --no-restore
       - run: dotnet test --configuration Release --no-build
       - run: dotnet pack src/Thalovant.Sdk/Thalovant.Sdk.csproj --configuration Release --no-build --output artifacts
 

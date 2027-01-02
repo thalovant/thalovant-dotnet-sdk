@@ -1,14 +1,10 @@
 # Suggestions: thalovant-dotnet-sdk
 
-## Lock the packages a release restores
+## Run the tests outside the job that can publish
 
-- **Problem:** there is no `packages.lock.json`, so the release builds with whatever nuget.org serves for the written versions, and checks no content hash (`AUDIT.md`, 2027-01-01).
-- **Proposal:** in this order, because locked mode has nothing to check against before the files exist:
-  1. Set `RestorePackagesWithLockFile` to `true` in `Thalovant.Sdk.csproj`, `Thalovant.Sdk.Tests.csproj` and `tools/interop/Interop.csproj` (or once, in a `Directory.Build.props`).
-  2. Generate the files with the .NET 9 SDK, in CI or on a machine that may build: `dotnet restore Thalovant.Sdk.sln`, and `dotnet restore tools/interop/Interop.csproj`, which is not in the solution. Review and commit the three `packages.lock.json`.
-  3. Then, in `ci.yml`, `auto-release.yml` and `publish.yml`, run `dotnet restore Thalovant.Sdk.sln --locked-mode` before `dotnet build --configuration Release --no-restore`. In `tools/interop/run.sh`, do the same for the interop project.
-  4. Check that the CycloneDX step of `publish.yml` does not restore again outside locked mode, and pin that tool too.
-- **Impact:** small. A changed package stops a release instead of entering it. Every dependency update must then regenerate the files.
+- **Problem:** the `publish` job of `publish.yml` restores and runs the test packages while it holds the right to publish and to sign. They are locked since 2027-01-01, but they have no business there. The Python SDK splits this into three jobs.
+- **Proposal:** build, test and pack in a job that can only read, and let `publish` take the packages as an artifact, as it takes the SBOM now.
+- **Impact:** medium; the publish job would then run no code but its own.
 
 ## A typed page for `ListClientsAsync`
 

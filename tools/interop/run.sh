@@ -3,7 +3,11 @@ set -euo pipefail
 root="$(cd -- "$(dirname -- "$0")/../.." && pwd)"
 node_sdk="${1:?supply built pinned Node SDK directory}"
 cd "$root"
-dotnet build tools/interop/Interop.csproj --configuration Release --verbosity quiet
+# Without its lock file a project restores as if nothing were locked, and says nothing.
+test -f tools/interop/packages.lock.json
+test -f src/Thalovant.Sdk/packages.lock.json
+dotnet restore tools/interop/Interop.csproj --locked-mode --verbosity quiet
+dotnet build tools/interop/Interop.csproj --configuration Release --no-restore --verbosity quiet
 peer_log="$(mktemp)"
 node "$root/tools/interop/peer.mjs" "$node_sdk" >"$peer_log" 2>&1 &
 peer_pid=$!

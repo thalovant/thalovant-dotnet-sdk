@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.15
+
+- Automated patch release of the unreleased changes on `main` since v0.11.14.
+
 ## 0.11.15 — Unreleased
 
 **A `ws://` link to a hub on another machine is refused unless you allow it, and `ListClientsAsync` lists the connections.** The release workflow bumps the version.

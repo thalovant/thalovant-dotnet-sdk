@@ -51,9 +51,12 @@ owner name). `gh variable set NUGET_TRUSTED_PUBLISHING_USER --body "<username>"`
    current version is already tagged but release-relevant files changed, it
    auto-bumps a patch version first, rewriting only the csproj `<Version>` and
    prepending a `CHANGELOG.md` entry.)
-4. The publish workflow generates a CycloneDX SBOM in a job of its own, then
-   builds and tests the tagged commit, packs the `.nupkg` and `.snupkg`,
-   attests provenance and SBOM, pushes to nuget.org with `--skip-duplicate`, then polls
+4. The publish workflow has three jobs. `build` restores, builds and tests the
+   tagged commit and packs the `.nupkg` and `.snupkg`; `sbom` generates a
+   CycloneDX SBOM. Neither can publish or sign. `publish`, which waits for the
+   approval of the `nuget` environment, takes their files, checks that the
+   package is `Thalovant.Sdk` at the tagged version, attests provenance and
+   SBOM, pushes to nuget.org with `--skip-duplicate`, then polls
    `https://api.nuget.org/v3-flatcontainer/thalovant.sdk/index.json` until the
    version appears. nuget.org validation and indexing usually takes a few
    minutes but can take longer; a verification timeout usually means indexing

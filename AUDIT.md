@@ -2,6 +2,20 @@
 
 Known issues, technical debt and review decisions, each tied to the code and the test that shows it.
 
+## 2027-01-01 - Fixed: the build and the tests ran in the job that publishes
+
+Not run: a publish workflow cannot be tried without publishing. The next release is the test.
+
+Found on `main` at `a64c274`: the job `publish` of `.github/workflows/publish.yml` (line 77) is bound to the environment `nuget` and has `id-token: write` (line 87), and any step of such a job can ask for the identity. In it ran `dotnet restore` (line 139), `dotnet build` (142), `dotnet test` (145) and `dotnet pack` (160). A test package or a build target of any package could have pushed a package or signed an attestation.
+
+Fixed: the job `build` does all of that with `contents: read` and no environment, and hands the two packages on. The job `publish` has no checkout and runs `dotnet` once, for `dotnet nuget push`. Before it signs, it checks that it got the two expected files and no other, and that the `.nuspec` inside says `Thalovant.Sdk` at the version of the tag.
+
+Still open:
+
+- **The package is built in the job that runs the test packages.** They are locked, and that job cannot publish or sign, but it writes the file that `publish` then signs and pushes. See `SUGGESTIONS.md`.
+- **`publish` cannot tell what is inside the package** beyond its name and version. It trusts `build`, as it trusts `sbom` for the SBOM.
+- **`auto-release.yml` runs the tests in the job that then creates the release.** The token of its `release` job can write contents and start workflows (`auto-release.yml:10-12`) and is given to the last two steps, after the build and the tests ran in the same job. It cannot publish, which needs the approval. Not changed here.
+
 ## 2027-01-01 - Fixed: the access key went out unencrypted on `ws://`, `ListClientsAsync` was missing, restores were not locked
 
 Nothing in this entry was compiled or run: it was written on a machine that may not build. The tests named below have never run.
@@ -23,7 +37,6 @@ Fixed:
 
 Still open:
 
-- **The `publish` job still restores and runs the test packages** while it can publish (`publish.yml`). They are locked now; see `SUGGESTIONS.md`.
 - **No hash is checked for the SBOM tool**, `CycloneDX` 6.2.0. Its version is fixed and its job can only read, so the worst it can do is write a wrong SBOM, which the `publish` job would then sign.
 - **`AllowCleartext` sends the key in the clear**, to the proxy too when there is one. That is what it is for. Nothing warns at run time.
 - `HubSession.WarmAsync` and `ProbeAsync` hide this refusal, as they hide every failed dial. Nothing is sent, and the next foreground call throws it.

@@ -10,13 +10,15 @@ Changed: `.github/workflows/publish.yml`.
 
 - `build` (new; `contents: read`, no environment, no `id-token`): restore from the lock files, build, test, pack, the same commands in the same order. It hands the `.nupkg` and the `.snupkg` on as an artifact.
 - `sbom`: as it was.
-- `publish` (environment `nuget`): no checkout, no restore, no build, no test. It takes the two artifacts and checks them before it signs: the version against the tag, that the folder holds the two expected files and no other, and that the package names itself `Thalovant.Sdk` at that version in its `.nuspec`. The check matters because the NuGet key is good for more than this package. Then, as before: the SBOM fields, the two attestations, the NuGet login, `dotnet nuget push`, the wait for the index, the release assets.
+- `publish` (environment `nuget`): no checkout, no restore, no build, no test. It takes the two artifacts and checks them before it signs: the version against the tag, that the folder holds the two expected files and no other, and that each of the two names itself `Thalovant.Sdk` at that version in its one `.nuspec`, read as XML. The check matters because the NuGet key is good for more than this package. Then, as before: the SBOM fields, the two attestations, the NuGet login, `dotnet nuget push`, the wait for the index, the release assets.
 - `publish` asks nuget.org whether the version exists by itself, since it may start long after `build`. Its `gh` calls name the repository, since there is no checkout.
 - `actions/setup-dotnet` stays in `publish`, for `dotnet nuget push` alone.
 
 Not changed: what starts a release, the environment and its approval, the trusted publishing policy (same workflow file, same environment), the package, the version, `auto-release.yml`, `ci.yml`. `contracts/sdk-parity.json` records no workflow file, so no digest moved.
 
-Verification: `actionlint` 1.7.12 with shellcheck passes on the file. Read: the `.nuspec` of the published 0.11.15, for the two lines the check looks for, and the log of the 0.11.15 release, where `dotnet pack` wrote exactly the two files. The pull request's checks (CI, SDK parity) do not run `publish.yml`. Not run: `publish.yml`, `dotnet`.
+Review finding, same day: the first version of that check searched the `.nuspec` as text, so the right words in a comment passed for another package. It now reads the XML and wants one `.nuspec`, one `id` and one `version`.
+
+Verification: `actionlint` 1.7.12 with shellcheck passes on the file. The step that checks the files was run by hand on the `.nupkg` and `.snupkg` of the 0.11.15 release, which pass, and on made-up packages (another id with the right words in a comment, two `.nuspec` files, two `id` elements, a third file in the folder, another tag), which are refused. Read: the log of the 0.11.15 release, where `dotnet pack` wrote exactly the two files. The pull request's checks (CI, SDK parity) do not run `publish.yml`. Not run: `publish.yml`, `dotnet`.
 
 Transparency Report. Actions: split the workflow, wrote these notes.
 AI: Claude Fable 5.2 (Claude Code), at the owner's request, reviewed through the pull request

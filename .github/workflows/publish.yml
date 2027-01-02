@@ -198,10 +198,43 @@ jobs:
           snupkg="release-artifacts/Thalovant.Sdk.$PROJECT_VERSION.snupkg"
           # These two files and no other: every .nupkg in this folder is pushed.
           test "$(find release-artifacts -mindepth 1 | LC_ALL=C sort | tr '\n' ' ')" = "$nupkg $snupkg "
-          # The package says itself which one it is; the file name does not count.
-          nuspec="$(unzip -p "$nupkg" Thalovant.Sdk.nuspec)"
-          grep -Fq "<id>Thalovant.Sdk</id>" <<< "$nuspec"
-          grep -Fq "<version>$PROJECT_VERSION</version>" <<< "$nuspec"
+          # The package says itself which one it is; the file name does not
+          # count. Read as XML: the same words in a comment or a description
+          # would satisfy a search of the text.
+          python3 - "$PROJECT_VERSION" "$nupkg" "$snupkg" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          import zipfile
+
+          version = sys.argv[1]
+
+
+          def local(element):
+              return element.tag.rsplit("}", 1)[-1]
+
+
+          def only(parent, name):
+              found = [child for child in parent if local(child) == name]
+              if len(found) != 1:
+                  raise SystemExit(f"{path}: {len(found)} <{name}> elements where one is expected")
+              return found[0]
+
+
+          for path in sys.argv[2:]:
+              with zipfile.ZipFile(path) as package:
+                  # NuGet reads the one .nuspec of a package, whatever its name.
+                  names = [name for name in package.namelist() if name.lower().endswith(".nuspec")]
+                  if names != ["Thalovant.Sdk.nuspec"]:
+                      raise SystemExit(f"{path}: expected Thalovant.Sdk.nuspec alone, found {names}")
+                  root = ET.fromstring(package.read(names[0]))
+              if local(root) != "package":
+                  raise SystemExit(f"{path}: the .nuspec is not a package description")
+              metadata = only(root, "metadata")
+              identity = (only(metadata, "id").text, only(metadata, "version").text)
+              if identity != ("Thalovant.Sdk", version):
+                  raise SystemExit(f"{path}: the package says it is {identity}")
+              print(f"{path}: Thalovant.Sdk {version}")
+          PY
           cp "$RUNNER_TEMP/sbom/thalovant-sdk.cdx.json" "release-artifacts/thalovant-sdk-$PROJECT_VERSION.cdx.json"
           {
             echo "nupkg=$GITHUB_WORKSPACE/$nupkg"

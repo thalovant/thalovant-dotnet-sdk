@@ -8,7 +8,7 @@ Not run: a publish workflow cannot be tried without publishing. The next release
 
 Found on `main` at `a64c274`: the job `publish` of `.github/workflows/publish.yml` (line 77) is bound to the environment `nuget` and has `id-token: write` (line 87), and any step of such a job can ask for the identity. In it ran `dotnet restore` (line 139), `dotnet build` (142), `dotnet test` (145) and `dotnet pack` (160). A test package or a build target of any package could have pushed a package or signed an attestation.
 
-Fixed: the job `build` does all of that with `contents: read` and no environment, and hands the two packages on. The job `publish` has no checkout and runs `dotnet` once, for `dotnet nuget push`. Before it signs, it checks that it got the two expected files and no other, and that the `.nuspec` inside says `Thalovant.Sdk` at the version of the tag.
+Fixed: the job `build` does all of that with `contents: read` and no environment, and hands the two packages on. The job `publish` has no checkout and runs `dotnet` once, for `dotnet nuget push`. Before it signs, it checks that it got the two expected files and no other, and that the one `.nuspec` inside each, read as XML, says `Thalovant.Sdk` at the version of the tag.
 
 Still open:
 

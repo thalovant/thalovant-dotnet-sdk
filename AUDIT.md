@@ -4,7 +4,7 @@ Known issues, technical debt and review decisions, each tied to the code and the
 
 ## 2027-01-02 - Fixed: a redirect could be followed on the hub link and on a handler the SDK could not ask
 
-Run on Linux only, on a pod of the test cluster (.NET SDK 9.0.321, runtimes 8.0.34 and 9.0.23): the three targets build without a warning; `dotnet test` passes, 1301 tests on `net8.0` and 1308 on `net9.0`, none failed or skipped. Not run: Unity, a browser, Windows, macOS, a real hub, GitHub Actions (switched off when this was written).
+Run on Linux only, on a pod of the test cluster (.NET SDK 9.0.321, runtimes 8.0.34 and 9.0.23): the three targets build without a warning; `dotnet test` passes, 1302 tests on `net8.0` and 1309 on `net9.0`, none failed or skipped. Not run: Unity, a browser, Windows, macOS, a real hub, GitHub Actions (switched off when this was written).
 
 Found, on `main` at `a4a1ac1`:
 
@@ -25,7 +25,8 @@ Fixed:
 | `netstandard2.1` | .NET Core 3.x, .NET 5, .NET 6 | refused before anything is sent: a redirect is followed there and no method takes a handler. These were never supported runtimes |
 
 - A 3xx is `ThalovantConnectionException` with `WebSocketDial.RedirectRefused` (`Transport.cs:553-558`): the status, not the `Location`, not the runtime's exception. `HubSession.RunAsync` retries it like any failed connect.
-- `HandlerRedirects.TurnOff` (`Redirects.cs:36`) replaces `DisableAutomaticRedirects`. It runs in the constructor and again in `BuildRequest` before each request that carries a credential (`ControlPlane.cs:2094`), and the request is refused when it cannot show that redirects are off: a type with no public `bool AllowAutoRedirect` (or `AutomaticRedirection`, WinHttpHandler's name), such a property that reads true and cannot be set, a `DelegatingHandler` with no inner handler.
+- `HandlerRedirects.TurnOff` (`Redirects.cs:36`) replaces `DisableAutomaticRedirects`. It runs in the constructor and again in `BuildRequest` before each request that carries a credential (`ControlPlane.cs:2094`), and the request is refused when it cannot show that redirects are off: a type with no public `bool AllowAutoRedirect` (or `AutomaticRedirection`, WinHttpHandler's name), such a property that reads true and cannot be set. A `DelegatingHandler` with no inner handler is asked itself.
+- **Review finding (CodeRabbit, pull request 83): a `DelegatingHandler` that answers by itself was refused whatever it declared.** The first version stopped at a `DelegatingHandler` with no inner handler ("has no InnerHandler") before it looked at the property, so a test double built on `DelegatingHandler` could not be made to work. Such a handler is the end of the chain: it is now asked like any other transport, and refused only without the property. An inner handler given later is still followed at the next request. `ADelegatingHandlerThatAnswersByItselfIsAskedLikeAnyTransport`.
 - Tests: `RedirectRefusalTests.cs`. The listeners are on loopback ports; the https one has a certificate made in the test.
 
 Still open:

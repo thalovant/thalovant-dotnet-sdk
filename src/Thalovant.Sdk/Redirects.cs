@@ -25,6 +25,8 @@ namespace Thalovant
         /// </summary>
         /// <remarks>
         /// A <see cref="DelegatingHandler"/> is followed to its inner handler.
+        /// One with no inner handler is the end of the chain: it answers by
+        /// itself or fails, so it is asked like any other transport.
         /// The transport says what it does through a public <c>bool</c>
         /// property: <c>AllowAutoRedirect</c> (<see cref="HttpClientHandler"/>,
         /// <c>SocketsHttpHandler</c>, the Android and Apple handlers, or a
@@ -35,10 +37,9 @@ namespace Thalovant
         /// </remarks>
         internal static string? TurnOff(HttpMessageHandler? handler)
         {
-            for (var depth = 0; handler is DelegatingHandler delegating; depth++)
+            for (var depth = 0; handler is DelegatingHandler delegating && delegating.InnerHandler != null; depth++)
             {
                 if (depth == 64) return "its chain of handlers does not end";
-                if (delegating.InnerHandler is null) return $"{Name(delegating)} has no InnerHandler";
                 handler = delegating.InnerHandler;
             }
             if (handler is null) return "there is no handler";
@@ -90,7 +91,9 @@ namespace Thalovant
                 }
                 return Reads(property, handler) ? StillOn(handler, name) : null;
             }
-            return $"{Name(handler)} has no AllowAutoRedirect property that says it follows none";
+            return handler is DelegatingHandler
+                ? $"{Name(handler)} has no InnerHandler, and no AllowAutoRedirect property that says it follows none by itself"
+                : $"{Name(handler)} has no AllowAutoRedirect property that says it follows none";
         }
 
         /// <summary>The property's value; a getter that throws counts as "on".</summary>

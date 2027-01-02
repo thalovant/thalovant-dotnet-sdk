@@ -124,9 +124,9 @@
         "src/Thalovant.Sdk/NativeSignIn.cs": "1bf3bbfb1bbeeb7d72663e0648e511a363a7f9a74dd648f683513f53fc41a160",
         "src/Thalovant.Sdk/Operations.cs": "44a568b2e2c32d75057e9f960129f10241e0103642aeb4726151dd0dd0d7d298",
         "src/Thalovant.Sdk/Provisioning.cs": "769fa499467b22db92570f617712dadc908b9b45944c4e0c3d84a79a4250f5be",
-        "src/Thalovant.Sdk/Redirects.cs": "cce252f234ac6074673a6eaa23cc463d89ce700273aed50ae2e682164c72c30e"
+        "src/Thalovant.Sdk/Redirects.cs": "587f65193e66c33c9f88d1bb784353d7b0288a3bf1e93188fcae9bd27baf2e4f"
       },
-      "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The authorization-code grant with PKCE is covered here alongside the device grant: the challenge is checked to be S256 of the verifier, the verifier never to reach the browser, a redirect answering a different attempt or carrying error= to be refused, and the token exchange to refuse cleartext to a non-loopback host. DeviceLogin.cs (the device grant and token types), Operations.cs (OperationResource) and Provisioning.cs (the hub and runtime-group request bodies) are part of this surface and are now hashed with it, with DeviceLoginTests.cs and ProvisioningTests.cs as their suites. Redirects (2027-01-02): before each request that carries a credential, HandlerRedirects.TurnOff (Redirects.cs) switches automatic redirects off on the transport the handler chain ends in, and BuildRequest refuses the request, before anything is sent, when it cannot show they are off: a handler type of the caller's with no public bool AllowAutoRedirect (or AutomaticRedirection) that reads false, or a DelegatingHandler with no inner handler. An injected HttpClient stays refused. RedirectRefusalTests.",
+      "reason": "Applicable public behavior is implemented and exercised by the named regression suites and shared fixtures. The authorization-code grant with PKCE is covered here alongside the device grant: the challenge is checked to be S256 of the verifier, the verifier never to reach the browser, a redirect answering a different attempt or carrying error= to be refused, and the token exchange to refuse cleartext to a non-loopback host. DeviceLogin.cs (the device grant and token types), Operations.cs (OperationResource) and Provisioning.cs (the hub and runtime-group request bodies) are part of this surface and are now hashed with it, with DeviceLoginTests.cs and ProvisioningTests.cs as their suites. Redirects (2027-01-02): before each request that carries a credential, HandlerRedirects.TurnOff (Redirects.cs) switches automatic redirects off on the transport the handler chain ends in, and BuildRequest refuses the request, before anything is sent, when it cannot show they are off: a handler type of the caller's with no public bool AllowAutoRedirect (or AutomaticRedirection) that reads false; a DelegatingHandler with no inner handler is the end of the chain and is asked the same way. An injected HttpClient stays refused. RedirectRefusalTests.",
       "status": "required",
       "tests": {
         "tests/Thalovant.Sdk.Tests/ApiErrorModelTests.cs": "efa49fff945c7d321c0a75997408d68d990bd7379480994ab3f973540dc9e4e2",
@@ -136,7 +136,7 @@
         "tests/Thalovant.Sdk.Tests/HubsTests.cs": "591305b6772773de6d3ed7ab15e829a5c1fda887e12305f7e94ff2b92a4baff0",
         "tests/Thalovant.Sdk.Tests/NativeSignInTests.cs": "a08736ab5af19d41d0daf8d9a2b4c68b4f39467e2adf9158dc810dde45ea7eae",
         "tests/Thalovant.Sdk.Tests/ProvisioningTests.cs": "3944f344d244b4e9235da005a8745b0c5d57d6d0785ba357bc3a90b4891df474",
-        "tests/Thalovant.Sdk.Tests/RedirectRefusalTests.cs": "f981b652a4e8f226741d2a1c6247389765fd03e5fbd24e6baef19bf9fefb7820"
+        "tests/Thalovant.Sdk.Tests/RedirectRefusalTests.cs": "9160a6b07cf1cc5e83b8437cbab18d9191f56ec8d65dc06f08f3dd9cf4fbf92d"
       }
     },
     "conversation": {
@@ -298,7 +298,7 @@
       "implementation": {
         "src/Thalovant.Sdk/Client.cs": "700311879a3d386ec4aca4642e52784450c9c3278794cbacf050e63b695551bd",
         "src/Thalovant.Sdk/Events.cs": "4ed7b9cf6cee4b89ba8f3b509e5ff2be23c46c7bc945bdb5b6b09e829213f54a",
-        "src/Thalovant.Sdk/Redirects.cs": "cce252f234ac6074673a6eaa23cc463d89ce700273aed50ae2e682164c72c30e",
+        "src/Thalovant.Sdk/Redirects.cs": "587f65193e66c33c9f88d1bb784353d7b0288a3bf1e93188fcae9bd27baf2e4f",
         "src/Thalovant.Sdk/Runtime.cs": "e7a42467bf0952fa4dad13ed7fa8d4d9257f14d31ba6c13b9b6cbf3e79132df1",
         "src/Thalovant.Sdk/Session.cs": "555dbdb6e7fd8f8a3f4f0ba82e60d430a58d955853869a32153e04b2a6c2c76c",
         "src/Thalovant.Sdk/SessionVerdict.cs": "0e34708cdf9bb056a47747cb45084e965aa53384cb45730349a8fbf35e1f38a4",
@@ -313,7 +313,7 @@
         "tests/Thalovant.Sdk.Tests/Fixtures/reply-claim-vectors.json": "303bc10666baafbc85e67d7a9dcd6e0fbb16a99e539aed6d829fb0f4744c96b8",
         "tests/Thalovant.Sdk.Tests/LoopbackHub.cs": "081b846c830d66801174e6f430ba5a7a9f7b3b4d96c35aeabc49cf6d07bd1170",
         "tests/Thalovant.Sdk.Tests/NoiseTransportTests.cs": "7b4fc1802b2cc1a40360dd65d5ee7493c388f616a05846c8c048821f67028d4e",
-        "tests/Thalovant.Sdk.Tests/RedirectRefusalTests.cs": "f981b652a4e8f226741d2a1c6247389765fd03e5fbd24e6baef19bf9fefb7820",
+        "tests/Thalovant.Sdk.Tests/RedirectRefusalTests.cs": "9160a6b07cf1cc5e83b8437cbab18d9191f56ec8d65dc06f08f3dd9cf4fbf92d",
         "tests/Thalovant.Sdk.Tests/ReplyClaimsTests.cs": "6af27beab0577468bba19ad37a2970a05427ee072bbdf03221c65fc61d1bcf0a",
         "tests/Thalovant.Sdk.Tests/RuntimeTests.cs": "2a9b237d80622d3f72f4a7a92a70d0f9f220f9691d65104b0691838c2de84592",
         "tests/Thalovant.Sdk.Tests/SentMeansAcceptedTests.cs": "d620aa2851b009c77decbb616aa6faa3f8c7ee77ec02146013f16474fa711768",

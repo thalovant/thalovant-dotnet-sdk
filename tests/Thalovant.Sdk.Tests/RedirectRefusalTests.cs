@@ -387,6 +387,46 @@ public sealed class RedirectRefusalTests
         Assert.Contains("no handler", HandlerRedirects.TurnOff(null), StringComparison.Ordinal);
     }
 
+    /// <summary>A handler made to wrap another that answers by itself instead, and says it follows no redirect.</summary>
+    private sealed class SelfAnswering : DelegatingHandler
+    {
+        internal int Sent;
+
+        public bool AllowAutoRedirect => false;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Sent);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
+        }
+    }
+
+    [Fact]
+    public async Task ADelegatingHandlerThatAnswersByItselfIsAskedLikeAnyTransport()
+    {
+        // It has no inner handler and needs none: it is the end of the chain.
+        using var handler = new SelfAnswering();
+        Assert.Null(HandlerRedirects.TurnOff(handler));
+        Assert.Null(HandlerRedirects.TurnOff(new PassThrough(handler)));
+        var api = new ThalovantControlPlane(new PassThrough(handler), apiUrl: "https://api.example.test", accessToken: Token);
+        await api.ListHubsAsync();
+        await api.ListHubsAsync();
+        Assert.Equal(2, handler.Sent);
+
+        // Given an inner handler later, that one is what sends, and what is switched off.
+        using var wrapping = new SelfAnswering();
+        var inner = new HttpClientHandler { AllowAutoRedirect = true };
+        wrapping.InnerHandler = inner;
+        Assert.Null(HandlerRedirects.TurnOff(wrapping));
+        Assert.False(inner.AllowAutoRedirect);
+
+        // Without the property it is refused, as any transport that cannot be asked.
+        var silent = new ThalovantControlPlane(new PassThrough(), apiUrl: "https://api.example.test", accessToken: Token);
+        var error = await Assert.ThrowsAsync<ThalovantApiException>(() => silent.ListHubsAsync());
+        Assert.Contains("PassThrough has no InnerHandler, and no AllowAutoRedirect property", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Nothing was sent", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AnInnerHandlerGivenLaterIsSwitchedOffBeforeTheFirstCredential()
     {

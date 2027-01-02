@@ -181,7 +181,8 @@ A redirect would take them to whatever address the answer names, so none is foll
   The `netstandard2.1` build refuses to connect on .NET Core 3.x, .NET 5 and .NET 6,
   whose socket follows a redirect and cannot be told not to: run on .NET 8 or later.
 - **The API.** A 3xx is a `ThalovantApiException` with that status. On a handler you
-  pass in, the SDK switches automatic redirects off, through any `DelegatingHandler`.
+  pass in, the SDK switches automatic redirects off, through any `DelegatingHandler`
+  (one with no inner handler counts as a handler type of your own).
   A handler type of your own, a test double included, must say that it follows none
   with a public `bool AllowAutoRedirect` property that reads false (one with a setter is
   set to false for you). Without it, a request that carries a token, a password or a
